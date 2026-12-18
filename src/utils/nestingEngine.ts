@@ -13,11 +13,15 @@ import {
   calculateTightTextDimensions,
   computeCurvedTextLayout,
   CurvedGlyphExtent,
+  getAssetInkCropBox,
   getCachedAssetAspectRatio,
   getDefaultLetterRatio,
   isPresetCurved,
+  measureCalibratedFontInkMetrics,
+  scanTextInkAtFontSize,
   tokenizeNameCharacters,
 } from './textMeasurement';
+import { calculateRollCostTk } from './pricing';
 
 export function parseBulkInput(
   rawText: string,
@@ -216,8 +220,13 @@ function getDigitHorizontalProfile(digit: string, preset: any, aspectRatio: numb
         const img = getLoadedImage(assetUrl);
         if (img && img.complete && img.naturalWidth > 0) {
           try {
+            const crop = getAssetInkCropBox(assetUrl, img);
             ctx.clearRect(0, 0, W, H);
-            ctx.drawImage(img, 0, 0, W, H);
+            if (crop) {
+              ctx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, W, H);
+            } else {
+              ctx.drawImage(img, 0, 0, W, H);
+            }
             drewPixels = true;
           } catch (_) {
             drewPixels = false;
@@ -227,23 +236,26 @@ function getDigitHorizontalProfile(digit: string, preset: any, aspectRatio: numb
         ctx.clearRect(0, 0, W, H);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const fontSize = H * 0.95;
-        ctx.font = `900 ${fontSize}px "${fontFamily}", "Bebas Neue", "Oswald", sans-serif`;
-
+        const fallbackFonts = '"Bebas Neue", "Oswald", sans-serif';
         const scalePerInch = H / 9.5;
         const strokeWidthPx = rawStroke > 0 ? rawStroke * (scalePerInch / 30) : 0;
-        const metrics = ctx.measureText(digit);
-        const measuredW = metrics.width || W;
-        const inkW =
-          typeof metrics.actualBoundingBoxLeft === 'number' && typeof metrics.actualBoundingBoxRight === 'number'
-            ? Math.max(measuredW, metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight)
-            : measuredW;
-        const effectiveW = inkW + strokeWidthPx * 2.2;
-        const scaleX = effectiveW > 0 ? W / effectiveW : 1;
+        const ink = measureCalibratedFontInkMetrics({
+          text: digit,
+          fontWeight: '900',
+          fontFamily,
+          fallbackFonts,
+          targetHeightPx: H,
+          letterGapPx: 0,
+          strokeWidthPx,
+        });
+        ctx.font = `900 ${ink.calibratedFontSizePx}px "${fontFamily}", ${fallbackFonts}`;
+        const scaleX = ink.inkWidthPx > 0 ? W / ink.inkWidthPx : 1;
+        const scaleY = ink.inkHeightPx > 0 ? H / ink.inkHeightPx : 1;
 
         ctx.save();
         ctx.translate(W / 2, H / 2);
-        ctx.scale(scaleX, 1);
+        ctx.scale(scaleX, scaleY);
+        ctx.translate(-ink.centerOffsetX, -ink.centerOffsetY);
 
         ctx.fillStyle = '#ffffff';
         ctx.fillText(digit, 0, 0);
@@ -386,7 +398,8 @@ function getNameHorizontalProfile(
               allLoaded = false;
             }
             if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
-              charWidths.push(effectiveCharH * (img.naturalWidth / img.naturalHeight));
+              const crop = url ? getAssetInkCropBox(url, img) : null;
+              charWidths.push(effectiveCharH * (crop ? crop.aspectRatio : img.naturalWidth / img.naturalHeight));
             } else {
               const cachedRatio = url ? getCachedAssetAspectRatio(url) : null;
               charWidths.push(cachedRatio ? effectiveCharH * cachedRatio : H * getDefaultLetterRatio(c));
@@ -415,11 +428,16 @@ function getNameHorizontalProfile(
                 const url = letterAssets[c];
                 const img = url ? getLoadedImage(url) : null;
                 if (img && img.complete && img.naturalWidth > 0) {
+                  const crop = url ? getAssetInkCropBox(url, img) : null;
+                  const sx = crop ? crop.sx : 0;
+                  const sy = crop ? crop.sy : 0;
+                  const sw = crop ? crop.sw : img.naturalWidth;
+                  const sh = crop ? crop.sh : img.naturalHeight;
                   if (c === '.') {
                     const dotH = H * DOT_HEIGHT_RATIO;
-                    ctx.drawImage(img, curX, H - dotH, cW, dotH);
+                    ctx.drawImage(img, sx, sy, sw, sh, curX, H - dotH, cW, dotH);
                   } else {
-                    ctx.drawImage(img, curX, 0, cW, H);
+                    ctx.drawImage(img, sx, sy, sw, sh, curX, 0, cW, H);
                   }
                 } else {
                   ctx.fillStyle = '#ffffff';
@@ -446,19 +464,28 @@ function getNameHorizontalProfile(
         ctx.clearRect(0, 0, W, H);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const fontSize = H * 0.95;
-        ctx.font = `700 ${fontSize}px "${fontFamily}", "Bebas Neue", "Oswald", sans-serif`;
+        const fallbackFonts = '"Bebas Neue", "Oswald", sans-serif';
+        const strokeWidthPx = rawStroke > 0 ? rawStroke * (scalePerInch / 30) : 0;
+        const ink = measureCalibratedFontInkMetrics({
+          text: cleanName,
+          fontWeight: '700',
+          fontFamily,
+          fallbackFonts,
+          targetHeightPx: H,
+          letterGapPx,
+          strokeWidthPx,
+        });
+        ctx.font = `700 ${ink.calibratedFontSizePx}px "${fontFamily}", ${fallbackFonts}`;
         if ('letterSpacing' in ctx) {
           (ctx as any).letterSpacing = `${letterGapPx}px`;
         }
-        const strokeWidthPx = rawStroke > 0 ? rawStroke * (scalePerInch / 30) : 0;
-        const metrics = ctx.measureText(cleanName);
-        const measuredW = metrics.width || W;
-        const scaleX = measuredW > 0 ? W / measuredW : 1;
+        const scaleX = ink.inkWidthPx > 0 ? W / ink.inkWidthPx : 1;
+        const scaleY = ink.inkHeightPx > 0 ? H / ink.inkHeightPx : 1;
 
         ctx.save();
         ctx.translate(W / 2, H / 2);
-        ctx.scale(scaleX, 1);
+        ctx.scale(scaleX, scaleY);
+        ctx.translate(-ink.centerOffsetX, -ink.centerOffsetY);
         ctx.fillStyle = '#ffffff';
         ctx.fillText(cleanName, 0, 0);
         if (strokeWidthPx > 0) {
@@ -766,9 +793,11 @@ function getCurvedGlyphOBBs(
       } else {
         const url = letterAssets[c];
         const effectiveCharH = c === '.' && url ? hPx * DOT_HEIGHT_RATIO : hPx;
-        const cachedRatio = url ? getCachedAssetAspectRatio(url) : null;
-        if (cachedRatio) {
-          charWidthsPx.push(effectiveCharH * cachedRatio);
+        const img = url ? getLoadedImage(url) : null;
+        const crop = url && img && img.complete && img.naturalWidth > 0 ? getAssetInkCropBox(url, img) : null;
+        const ratio = crop ? crop.aspectRatio : url ? getCachedAssetAspectRatio(url) : null;
+        if (ratio) {
+          charWidthsPx.push(effectiveCharH * ratio);
         } else {
           charWidthsPx.push(hPx * getDefaultLetterRatio(c));
         }
@@ -776,47 +805,59 @@ function getCurvedGlyphOBBs(
     });
   } else {
     const fontName = preset?.fontFamily || 'Oswald';
-    const fontSize = hPx * 0.95;
-    glyphHeightPx = fontSize;
+    const fallbackFonts = '"Oswald", "Bebas Neue", "Anton", sans-serif';
     const rawStroke = typeof preset?.strokeWidth === 'number' ? preset.strokeWidth : 0;
     strokeWidthPx = rawStroke > 0 ? rawStroke * (scaleDpi / 30) : 0;
     const rawChars = cleanText.split('');
     activeTokens = rawChars;
 
-    const ctx = curvedGlyphMeasureCanvas?.getContext('2d');
-    if (ctx) {
-      ctx.font = `700 ${fontSize}px "${fontName}", "Oswald", "Bebas Neue", "Anton", sans-serif`;
-      if ('letterSpacing' in ctx) {
-        (ctx as any).letterSpacing = '0px';
-      }
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+    if (curvedGlyphMeasureCanvas) {
+      const capCal = measureCalibratedFontInkMetrics({
+        text: 'H',
+        fontWeight: '700',
+        fontFamily: fontName,
+        fallbackFonts,
+        targetHeightPx: hPx,
+        letterGapPx: 0,
+        strokeWidthPx,
+        heightCalibrationText: 'H',
+      });
       glyphExtentsPx = [];
 
       rawChars.forEach((ch) => {
         if (ch === ' ') {
-          const spW = fontSize * 0.28;
+          const spW = hPx * 0.28;
           charWidthsPx.push(spW);
           glyphExtentsPx!.push({
             leftPx: spW / 2,
             rightPx: spW / 2,
-            topPx: fontSize * 0.48,
-            bottomPx: fontSize * 0.48,
+            topPx: hPx * 0.5,
+            bottomPx: hPx * 0.5,
           });
           return;
         }
-        const m = ctx.measureText(ch);
-        const advW = m.width || fontSize * 0.5;
-        const leftPx = Math.max(advW / 2, m.actualBoundingBoxLeft || advW / 2);
-        const rightPx = Math.max(advW / 2, m.actualBoundingBoxRight || advW / 2);
-        const topPx = Math.max(fontSize * 0.5, m.actualBoundingBoxAscent || fontSize * 0.5);
-        const bottomPx = Math.max(fontSize * 0.5, m.actualBoundingBoxDescent || fontSize * 0.5);
-        charWidthsPx.push(Math.max(advW, leftPx + rightPx));
-        glyphExtentsPx!.push({ leftPx, rightPx, topPx, bottomPx });
+        const gInk = scanTextInkAtFontSize({
+          text: ch,
+          fontWeight: '700',
+          fontFamily: fontName,
+          fallbackFonts,
+          fontSizePx: capCal.calibratedFontSizePx,
+          letterGapPx: 0,
+          strokeWidthPx,
+        });
+        charWidthsPx.push(gInk.widthPx);
+        glyphExtentsPx!.push({
+          leftPx: gInk.widthPx / 2,
+          rightPx: gInk.widthPx / 2,
+          topPx: gInk.heightPx / 2,
+          bottomPx: gInk.heightPx / 2,
+          inkCenterOffsetX: gInk.centerOffsetX,
+          inkCenterOffsetY: gInk.centerOffsetY,
+        });
       });
     } else {
       rawChars.forEach((ch) => {
-        charWidthsPx.push(ch === ' ' ? fontSize * 0.28 : fontSize * getDefaultLetterRatio(ch));
+        charWidthsPx.push(ch === ' ' ? hPx * 0.28 : hPx * getDefaultLetterRatio(ch));
       });
     }
   }
@@ -829,13 +870,13 @@ function getCurvedGlyphOBBs(
     glyphHeightPx,
     arcDegrees,
     strokeWidthPx,
-    padPx: 0.04 * scaleDpi,
+    padPx: 0.02 * scaleDpi,
   });
 
   const fitScaleX = itemWidth / Math.max(1, layout.boxWidthPx);
   const fitScaleY = itemHeight / Math.max(1, layout.boxHeightPx);
-  // Real stroke edge overhang around glyphs
-  const strokePadPx = strokeWidthPx > 0 ? strokeWidthPx * 1.05 : 0;
+  // Ink extents already include stroke thickness when scanned via pixel ink
+  const strokePadPx = glyphExtentsPx ? 0 : strokeWidthPx > 0 ? strokeWidthPx * 1.05 : 0;
 
   const obbs: GlyphOBB[] = [];
 
@@ -1129,7 +1170,7 @@ export function generateAutoNestingLayout(
   orders: OrderItem[],
   settings: LayoutSettings
 ): AutoNestingResult {
-  const rollWidth = settings.rollWidthInches || 39.0;
+  const rollWidth = settings.rollWidthInches || 23.0;
   // Minimum safe DTF cutting clearance (~2.3mm floor when Tight is chosen, honoring wider gaps if selected)
   const margin = Math.max(0.09, settings.marginInches ?? 0.16);
   const safeCutGap = Math.max(0.09, margin);
@@ -2493,14 +2534,14 @@ export function generateAutoNestingLayout(
   }
 
   // Compute exact true roll bottom from rotated bounding boxes
-  let maxBottomY = currentY + shelfHeight;
+  let maxBottomY = 0;
   canvasItems.forEach((it) => {
     const b = getRotatedBBox(it.x, it.y, it.width, it.height, it.rotation || 0);
     if (b.y + b.height > maxBottomY) {
       maxBottomY = b.y + b.height;
     }
   });
-  const totalRollHeight = Math.max(12.0, maxBottomY + margin);
+  const totalRollHeight = canvasItems.length > 0 ? Math.max(1.0, maxBottomY + margin) : 12.0;
 
   // Sync final item coordinates back into modificationLogs
   modificationLogs.forEach((log) => {
@@ -2529,7 +2570,7 @@ export function generateAutoNestingLayout(
   const wastePercentage = parseFloat((100 - efficiencyPercentage).toFixed(1));
 
   const estimatedPrintTimeMinutes = Math.ceil(totalRollHeight / 12.5);
-  const estimatedFilmCostUSD = parseFloat((totalRollHeight * 0.18).toFixed(2));
+  const estimatedFilmCostTk = calculateRollCostTk(totalRollHeight, settings.costPer39InchesTk);
 
   const namesCount = canvasItems.filter((i) => i.itemType === 'name').length;
   const numbersCount = canvasItems.filter((i) => i.itemType === 'number').length;
@@ -2550,7 +2591,7 @@ export function generateAutoNestingLayout(
       totalNumbersCount: numbersCount,
       totalOrdersCount: orders.length,
       estimatedPrintTimeMinutes,
-      estimatedFilmCostUSD,
+      estimatedFilmCostTk,
       totalUnbundledDigitsCount: modificationLogs.length,
       totalSpaceSavedInches: parseFloat(totalSpaceSaved.toFixed(2)),
     },

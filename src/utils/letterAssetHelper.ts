@@ -30,12 +30,12 @@ export function createSampleLetterSvgDataUrl(
   else if (['N', 'H', 'U', 'V', 'K', 'Ö', 'É'].includes(upper)) width = 175;
   else if (upper === "A'" || upper === "K'") width = 230;
 
-  const height = 250;
+  const height = 176;
   const cx = width / 2;
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     <rect width="100%" height="100%" fill="none"/>
-    <text x="${cx}" y="195" text-anchor="middle" font-family="'${fontFamily}', 'Oswald', 'Bebas Neue', 'Anton', sans-serif" font-size="${upper.length > 1 ? 160 : 205}" font-weight="900" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linejoin="miter">${letter}</text>
+    <text x="${cx}" y="164" text-anchor="middle" font-family="'${fontFamily}', 'Oswald', 'Bebas Neue', 'Anton', sans-serif" font-size="${upper.length > 1 ? 148 : 205}" font-weight="900" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linejoin="miter">${letter}</text>
   </svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }

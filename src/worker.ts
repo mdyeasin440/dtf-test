@@ -618,7 +618,7 @@ export default {
               }
               fileData = bytes.buffer;
             } else if (body.content) {
-              fileData = new TextEncoder().encode(body.content).buffer;
+              fileData = new TextEncoder().encode(body.content).buffer as ArrayBuffer;
             }
           } else {
             key = key || `asset-${Date.now()}`;

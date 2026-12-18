@@ -14,12 +14,12 @@ export function createSampleDigitSvgDataUrl(
   if (digit === '1') width = 110;
   else if (digit === '4') width = 210;
 
-  const height = 400;
+  const height = 272;
   const cx = width / 2;
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
     <rect width="100%" height="100%" fill="none"/>
-    <text x="${cx}" y="295" text-anchor="middle" font-family="'${fontFamily}', 'Oswald', 'Bebas Neue', 'Anton', sans-serif" font-size="320" font-weight="900" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linejoin="miter">${digit}</text>
+    <text x="${cx}" y="254" text-anchor="middle" font-family="'${fontFamily}', 'Oswald', 'Bebas Neue', 'Anton', sans-serif" font-size="320" font-weight="900" fill="${fillColor}" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linejoin="miter">${digit}</text>
   </svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }

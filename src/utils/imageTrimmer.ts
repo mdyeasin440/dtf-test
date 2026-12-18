@@ -51,7 +51,7 @@ export async function trimTransparentImageCanvas(
         for (let y = 0; y < origH; y++) {
           for (let x = 0; x < origW; x++) {
             const alpha = data[(y * origW + x) * 4 + 3];
-            if (alpha > 5) {
+            if (alpha > 2) {
               if (x < minX) minX = x;
               if (x > maxX) maxX = x;
               if (y < minY) minY = y;
@@ -74,13 +74,8 @@ export async function trimTransparentImageCanvas(
         const trimmedW = maxX - minX + 1;
         const trimmedH = maxY - minY + 1;
 
-        // If padding is minimal (< 2% on all sides), no need to re-encode
-        if (
-          trimmedW >= origW * 0.98 &&
-          trimmedH >= origH * 0.98 &&
-          minX <= 2 &&
-          minY <= 2
-        ) {
+        // If already edge-to-edge on all four sides (<= 1px tolerance), keep original bytes intact
+        if (trimmedW >= origW - 1 && trimmedH >= origH - 1 && minX <= 1 && minY <= 1) {
           resolve({
             dataUrl: typeof imageSource === 'string' ? imageSource : img.src,
             width: origW,

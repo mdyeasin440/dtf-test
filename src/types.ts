@@ -146,6 +146,7 @@ export interface LayoutSettings {
   groupDistanceInches: number; // Extra gap between orders when grouped
   splitDigitsForNesting?: boolean; // Toggle for split nesting
   digitNestingMode?: DigitNestingMode; // 'intact' | 'smart_unbundle' | 'split_all'
+  costPer39InchesTk?: number; // Default 290 Tk per 39 inches of roll length
 }
 
 export interface RollMetrics {
@@ -159,7 +160,8 @@ export interface RollMetrics {
   totalNumbersCount: number;
   totalOrdersCount: number;
   estimatedPrintTimeMinutes: number;
-  estimatedFilmCostUSD: number;
+  estimatedFilmCostTk: number;
+  estimatedFilmCostUSD?: number;
   totalUnbundledDigitsCount?: number;
   totalSpaceSavedInches?: number;
 }

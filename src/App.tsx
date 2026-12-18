@@ -7,6 +7,8 @@ import { ExportModal } from './components/ExportModal';
 import { CanvasItem, DesignPreset, DigitSplitLogEntry, LayoutSettings, OrderItem, RollMetrics } from './types';
 import { generateAutoNestingLayout, parseBulkInput } from './utils/nestingEngine';
 import { getLocalPresets, saveLocalPresets, fetchPresetsFromD1, saveOrdersToD1 } from './utils/d1Api';
+import { calculateRollCostTk, DEFAULT_RATE_PER_39_INCHES_TK, getRatePer39InchesTk } from './utils/pricing';
+import { preloadAssetImage } from './utils/textMeasurement';
 
 const STORAGE_KEYS = {
   RAW_TEXT: 'spidey_raw_text_v2',
@@ -15,6 +17,7 @@ const STORAGE_KEYS = {
   PARSED_ORDERS: 'spidey_parsed_orders_v2',
   CANVAS_ITEMS: 'spidey_canvas_items_v2',
   METRICS: 'spidey_roll_metrics_v2',
+  ROLL_WIDTH_23_MIGRATED: 'spidey_roll_width_23_migrated_v1',
 };
 
 const DEFAULT_SAMPLE_TEXT = `SJ-Y5EMT, KAKA, 22
@@ -56,16 +59,31 @@ export default function App() {
     return DEFAULT_SAMPLE_TEXT;
   });
 
-  // 4. Layout Settings Persistence
+  // 4. Layout Settings Persistence (migrate legacy 39" cached default to 23.0" once, StrictMode-pure)
+  const [needs23Migration, setNeeds23Migration] = useState<boolean>(() => {
+    try {
+      return !localStorage.getItem(STORAGE_KEYS.ROLL_WIDTH_23_MIGRATED);
+    } catch (_) {
+      return false;
+    }
+  });
   const [layoutSettings, setLayoutSettings] = useState<LayoutSettings>(() => {
     try {
+      const shouldMigrate = !localStorage.getItem(STORAGE_KEYS.ROLL_WIDTH_23_MIGRATED);
       const saved = localStorage.getItem(STORAGE_KEYS.LAYOUT_SETTINGS);
       if (saved) {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved);
+        const rawWidth = parsed?.rollWidthInches ? Number(parsed.rollWidthInches) : 23.0;
+        const resolvedWidth = shouldMigrate ? 23.0 : rawWidth;
+        return {
+          ...parsed,
+          rollWidthInches: resolvedWidth,
+          costPer39InchesTk: getRatePer39InchesTk(parsed?.costPer39InchesTk),
+        };
       }
     } catch (_) {}
     return {
-      rollWidthInches: 39.0,
+      rollWidthInches: 23.0,
       marginInches: 0.20, // Clean, safe cut spacing
       nestingStrategy: 'compact',
       packingMode: 'row_by_row_structured',
@@ -75,6 +93,7 @@ export default function App() {
       zoomLevel: 1.0,
       autoRotateLongNames: false,
       groupDistanceInches: 0.2,
+      costPer39InchesTk: DEFAULT_RATE_PER_39_INCHES_TK,
     };
   });
 
@@ -108,20 +127,30 @@ export default function App() {
   const [metrics, setMetrics] = useState<RollMetrics>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.METRICS);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const len = typeof parsed?.totalRollLengthInches === 'number' ? parsed.totalRollLengthInches : 24.0;
+        return {
+          ...parsed,
+          estimatedFilmCostTk:
+            typeof parsed?.estimatedFilmCostTk === 'number'
+              ? parsed.estimatedFilmCostTk
+              : calculateRollCostTk(len, layoutSettings.costPer39InchesTk),
+        };
+      }
     } catch (_) {}
     return {
       totalRollLengthInches: 24.0,
       totalRollLengthMeters: 0.61,
-      usedAreaSquareInches: 500,
-      totalCapacitySquareInches: 936,
+      usedAreaSquareInches: 420,
+      totalCapacitySquareInches: 552,
       wastePercentage: 20,
       efficiencyPercentage: 80,
       totalNamesCount: 10,
       totalNumbersCount: 10,
       totalOrdersCount: 10,
       estimatedPrintTimeMinutes: 2,
-      estimatedFilmCostUSD: 4.32,
+      estimatedFilmCostTk: calculateRollCostTk(24.0, layoutSettings.costPer39InchesTk),
     };
   });
 
@@ -167,9 +196,21 @@ export default function App() {
     };
   }, []);
 
-  // Save Presets to Local Storage whenever updated
+  // Save Presets to Local Storage and preload asset crop/aspect ratios whenever updated
   useEffect(() => {
     saveLocalPresets(presets);
+    presets.forEach((p) => {
+      if (p.numberAssets) {
+        Object.values(p.numberAssets).forEach((url) => {
+          if (url) preloadAssetImage(url);
+        });
+      }
+      if (p.letterAssets) {
+        Object.values(p.letterAssets).forEach((url) => {
+          if (url) preloadAssetImage(url);
+        });
+      }
+    });
   }, [presets]);
 
   // Persist rawText, activeTab, layoutSettings, canvasItems, parsedOrders to localStorage
@@ -209,31 +250,70 @@ export default function App() {
     } catch (_) {}
   }, [metrics]);
 
-  // Initial parse on mount if empty
+  // Initial parse on mount or re-nest when migrating cached 39" layouts to 23"
   useEffect(() => {
     const presetsMap = new Map<string, DesignPreset>(presets.map((p) => [p.code.toUpperCase(), p]));
     if (parsedOrders.length === 0) {
       const initialOrders = parseBulkInput(rawText, presetsMap);
       setParsedOrders(initialOrders);
 
-      if (initialOrders.length > 0 && canvasItems.length === 0) {
-        const result = generateAutoNestingLayout(initialOrders, layoutSettings);
+      const targetRollW = layoutSettings.rollWidthInches || 23.0;
+      const hasLegacy39Overflow =
+        targetRollW <= 23.5 &&
+        canvasItems.some((it) => it.x >= 0 && it.x < 39.0 && it.x + it.width > 23.1);
+
+      if (initialOrders.length > 0 && (canvasItems.length === 0 || needs23Migration || hasLegacy39Overflow)) {
+        const result = generateAutoNestingLayout(initialOrders, {
+          ...layoutSettings,
+          rollWidthInches: targetRollW <= 23.5 ? 23.0 : targetRollW,
+        });
         setCanvasItems(result.items);
         setMetrics(result.metrics);
         setModificationLogs(result.modificationLogs || []);
       }
     } else {
       // Re-link presets to existing parsed orders in case presets were updated from D1
-      setParsedOrders((prev) =>
-        prev.map((ord) => {
-          const matched = presetsMap.get(ord.designCode.toUpperCase());
-          return {
-            ...ord,
-            matchedPreset: matched || ord.matchedPreset,
-            status: (matched || ord.matchedPreset) ? 'matched' : ord.status,
-          };
-        })
-      );
+      const relinkedOrders = parsedOrders.map((ord) => {
+        const matched = presetsMap.get(ord.designCode.toUpperCase());
+        if (!matched) {
+          return ord;
+        }
+        const wasUnmatched = ord.status !== 'matched' || !ord.matchedPreset;
+        return {
+          ...ord,
+          matchedPreset: matched,
+          status: 'matched' as const,
+          errorMessage: undefined,
+          nameHeightInches: wasUnmatched ? (matched.defaultNameHeightInches || ord.nameHeightInches) : ord.nameHeightInches,
+          numberHeightInches: wasUnmatched ? (matched.defaultNumberHeightInches || ord.numberHeightInches) : ord.numberHeightInches,
+          hasSmallChestNumber: wasUnmatched ? Boolean(matched.hasSmallChestNumber) : ord.hasSmallChestNumber,
+          smallChestNumberHeightInches: wasUnmatched ? (matched.smallChestNumberHeightInches || ord.smallChestNumberHeightInches) : ord.smallChestNumberHeightInches,
+        };
+      });
+      setParsedOrders(relinkedOrders);
+
+      const targetRollW = layoutSettings.rollWidthInches || 23.0;
+      const hasLegacy39Overflow =
+        targetRollW <= 23.5 &&
+        canvasItems.some((it) => it.x >= 0 && it.x < 39.0 && it.x + it.width > 23.1);
+      const hasMatchedOrders = relinkedOrders.some((o) => o.status === 'matched');
+
+      if ((needs23Migration || hasLegacy39Overflow || (canvasItems.length === 0 && hasMatchedOrders)) && relinkedOrders.length > 0) {
+        const result = generateAutoNestingLayout(relinkedOrders, {
+          ...layoutSettings,
+          rollWidthInches: targetRollW <= 23.5 ? 23.0 : targetRollW,
+        });
+        setCanvasItems(result.items);
+        setMetrics(result.metrics);
+        setModificationLogs(result.modificationLogs || []);
+      }
+    }
+
+    if (needs23Migration && presets.length > 0) {
+      setNeeds23Migration(false);
+      try {
+        localStorage.setItem(STORAGE_KEYS.ROLL_WIDTH_23_MIGRATED, '1');
+      } catch (_) {}
     }
   }, [presets]);
 
@@ -258,6 +338,8 @@ export default function App() {
         metrics={metrics}
         ordersCount={parsedOrders.length}
         presetsCount={presets.length}
+        fullWidth={activeTab === 'canvas'}
+        rollWidthInches={layoutSettings.rollWidthInches || 23.0}
       />
 
       {/* Main Content Area */}
@@ -270,6 +352,8 @@ export default function App() {
             parsedOrders={parsedOrders}
             setParsedOrders={setParsedOrders}
             onGenerateLayout={handleGenerateLayout}
+            layoutSettings={layoutSettings}
+            setLayoutSettings={setLayoutSettings}
           />
         )}
 
@@ -282,6 +366,10 @@ export default function App() {
             metrics={metrics}
             setMetrics={setMetrics}
             orders={parsedOrders}
+            setOrders={setParsedOrders}
+            presets={presets}
+            rawText={rawText}
+            setRawText={setRawText}
             externalModificationLogs={modificationLogs}
             setExternalModificationLogs={setModificationLogs}
           />
@@ -309,8 +397,8 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-zinc-800 bg-zinc-900/80 py-4 px-6 text-center text-xs text-zinc-500 font-mono">
-        <span>SPIDEY JERSEY DTF Print Automation System • 39 Inch Roll Engine • Cloudflare D1 (spd-dtf) • 300 DPI High Resolution Export</span>
+      <footer className={`border-t border-zinc-800 bg-zinc-900/80 px-6 text-center text-xs text-zinc-500 font-mono ${activeTab === 'canvas' ? 'py-2' : 'py-4'}`}>
+        <span>SPIDEY JERSEY DTF Print Automation System • {layoutSettings.rollWidthInches || 23.0} Inch Roll Engine • 300 DPI High Resolution Export</span>
       </footer>
     </div>
   );

@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#2a0a0e" />
+      <stop offset="65%" stop-color="#111114" />
+      <stop offset="100%" stop-color="#09090b" />
+    </radialGradient>
+    <linearGradient id="crimsonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ef4444" />
+      <stop offset="100%" stop-color="#b91c1c" />
+    </linearGradient>
+    <linearGradient id="printerBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#27272a" />
+      <stop offset="100%" stop-color="#141417" />
+    </linearGradient>
+    <linearGradient id="jerseyBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1f1f24" />
+      <stop offset="100%" stop-color="#0d0d10" />
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded Obsidian Badge -->
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#bgGlow)" stroke="#ef4444" stroke-opacity="0.45" stroke-width="6" />
+
+  <!-- Subtle Sheet Registration Corner Marks -->
+  <path d="M58 92 V64 H86" stroke="#52525b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M454 92 V64 H426" stroke="#52525b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M58 420 V448 H86" stroke="#52525b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M454 420 V448 H426" stroke="#52525b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Precision DTF Printer Gantry / Roll Bar -->
+  <rect x="92" y="76" width="328" height="62" rx="16" fill="url(#printerBody)" stroke="#52525b" stroke-width="4" />
+  <rect x="120" y="102" width="218" height="10" rx="5" fill="url(#crimsonGrad)" />
+  <circle cx="366" cy="107" r="6" fill="#71717a" />
+  <circle cx="390" cy="107" r="8" fill="#ef4444" />
+
+  <!-- Glowing Print Feed Slot -->
+  <rect x="120" y="138" width="272" height="6" rx="3" fill="#ef4444" />
+
+  <!-- Football Jersey Print Sheet Silhouette -->
+  <path
+    d="M196 154 L132 180 L94 248 L142 276 L166 240 L166 424 C166 432 172 438 180 438 L332 438 C340 438 346 432 346 424 L346 240 L370 276 L418 248 L380 180 L316 154 L288 154 C280 174 268 184 256 184 C244 184 232 174 224 154 Z"
+    fill="url(#jerseyBody)"
+    stroke="#f4f4f5"
+    stroke-width="8"
+    stroke-linejoin="round"
+  />
+
+  <!-- Crimson Shoulder Panels -->
+  <path
+    d="M196 156 L134 181 L98 244 L139 268 L164 231 L164 196 L206 164 Z"
+    fill="url(#crimsonGrad)"
+    opacity="0.92"
+  />
+  <path
+    d="M316 156 L378 181 L414 244 L373 268 L348 231 L348 196 L306 164 Z"
+    fill="url(#crimsonGrad)"
+    opacity="0.92"
+  />
+
+  <!-- Collar Trim -->
+  <path
+    d="M222 154 C230 176 243 187 256 187 C269 187 282 176 290 154"
+    stroke="#ef4444"
+    stroke-width="7"
+    stroke-linecap="round"
+    fill="none"
+  />
+
+  <!-- Jersey Back Name Bar -->
+  <rect x="200" y="218" width="112" height="20" rx="5" fill="#f4f4f5" />
+
+  <!-- Bold Jersey Back Print Number "10" (Pure Geometric Vector Paths) -->
+  <!-- Digit "1" -->
+  <path
+    d="M204 274 L224 258 H238 V378 H212 V288 L198 298 Z"
+    fill="url(#crimsonGrad)"
+    stroke="#f4f4f5"
+    stroke-width="4"
+    stroke-linejoin="round"
+  />
+  <!-- Digit "0" -->
+  <path
+    fill-rule="evenodd"
+    d="M268 258 H314 C324 258 330 264 330 274 V362 C330 372 324 378 314 378 H268 C258 378 252 372 252 362 V274 C252 264 258 258 268 258 Z M277 282 V354 H305 V282 H277 Z"
+    fill="url(#crimsonGrad)"
+    stroke="#f4f4f5"
+    stroke-width="4"
+    stroke-linejoin="round"
+  />
+
+  <!-- Subtle Bottom Print Hem Accent -->
+  <rect x="184" y="408" width="144" height="8" rx="4" fill="#ef4444" opacity="0.8" />
+</svg>

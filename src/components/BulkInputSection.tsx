@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   FileText,
   Sparkles,
@@ -6,16 +6,14 @@ import {
   AlertTriangle,
   ArrowRight,
   Upload,
-  Copy,
   Trash2,
   ListFilter,
   Layers,
-  Ruler,
-  HelpCircle,
   Shirt,
 } from 'lucide-react';
-import { DesignPreset, OrderItem } from '../types';
+import { DesignPreset, LayoutSettings, OrderItem } from '../types';
 import { parseBulkInput } from '../utils/nestingEngine';
+import { calculateTightTextDimensions } from '../utils/textMeasurement';
 
 interface BulkInputSectionProps {
   presets: DesignPreset[];
@@ -24,6 +22,8 @@ interface BulkInputSectionProps {
   parsedOrders: OrderItem[];
   setParsedOrders: React.Dispatch<React.SetStateAction<OrderItem[]>>;
   onGenerateLayout: (orders: OrderItem[]) => void;
+  layoutSettings?: LayoutSettings;
+  setLayoutSettings?: React.Dispatch<React.SetStateAction<LayoutSettings>>;
 }
 
 export const BulkInputSection: React.FC<BulkInputSectionProps> = ({
@@ -33,10 +33,15 @@ export const BulkInputSection: React.FC<BulkInputSectionProps> = ({
   parsedOrders,
   setParsedOrders,
   onGenerateLayout,
+  layoutSettings,
+  setLayoutSettings,
 }) => {
+  const activeRollWidth = layoutSettings?.rollWidthInches || 23.0;
   const [defaultGarmentSize, setDefaultGarmentSize] = useState<'Adult' | 'Youth' | 'Infant'>('Adult');
   const [batchChestMode, setBatchChestMode] = useState<'preset' | 'on' | 'off'>('preset');
   const [batchChestHeight, setBatchChestHeight] = useState<number>(3.0);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'matched' | 'unmatched'>('all');
+  const ordersTableCardRef = useRef<HTMLDivElement>(null);
 
   const presetsMap = new Map<string, DesignPreset>(presets.map((p) => [p.code.toUpperCase(), p]));
 
@@ -99,23 +104,139 @@ export const BulkInputSection: React.FC<BulkInputSectionProps> = ({
     setRawText(sampleContent);
     const parsed = parseBulkInput(sampleContent, presetsMap);
     setParsedOrders(parsed);
+    setStatusFilter('all');
   };
 
   const handleRemapDesignCode = (orderId: string, newPresetCode: string) => {
     const matched = presets.find((p) => p.code === newPresetCode);
+    const targetOrder = parsedOrders.find((o) => o.id === orderId);
+    const lineMatch = orderId.match(/^order-(\d+)-(\d+)-/);
+    const lineIdx = lineMatch ? parseInt(lineMatch[1], 10) : -1;
+
+    // Sync corrected design code back to rawText when updating a single-qty line
+    if (matched && lineIdx >= 0 && targetOrder) {
+      const siblingCount = parsedOrders.filter((o) => o.id.startsWith(`order-${lineIdx}-`)).length;
+      if (siblingCount <= 1) {
+        const lines = rawText.split('\n');
+        const targetLine = lines[lineIdx];
+        if (typeof targetLine === 'string' && targetLine.trim()) {
+          const updatedLine = targetLine.replace(/^(\s*)([^,;\t]+)/, `$1${newPresetCode}`);
+          if (updatedLine !== targetLine) {
+            lines[lineIdx] = updatedLine;
+            setRawText(lines.join('\n'));
+          }
+        }
+      }
+    }
+
     setParsedOrders((prev) =>
       prev.map((ord) => {
         if (ord.id === orderId) {
+          let scale = 1.0;
+          if (ord.garmentSize === 'Youth') scale = 0.8;
+          else if (ord.garmentSize === 'Infant') scale = 0.65;
+
+          const activePreset = matched || ord.matchedPreset;
+          const nameHeight = (activePreset?.defaultNameHeightInches || 2.2) * scale;
+          const numHeight = (activePreset?.defaultNumberHeightInches || 9.5) * scale;
+          const tightName = calculateTightTextDimensions(ord.customerName, 'name', activePreset, nameHeight);
+          const tightNum = calculateTightTextDimensions(ord.number, 'number', activePreset, numHeight);
+
+          const hasSmallChestNumber =
+            batchChestMode === 'on'
+              ? true
+              : batchChestMode === 'off'
+              ? false
+              : Boolean(matched?.hasSmallChestNumber);
+
           return {
             ...ord,
-            designCode: newPresetCode,
+            designCode: newPresetCode || ord.designCode,
             matchedPreset: matched,
+            nameWidthInches: tightName.widthInches,
+            nameHeightInches: tightName.heightInches,
+            numberWidthInches: tightNum.widthInches,
+            numberHeightInches: tightNum.heightInches,
+            hasSmallChestNumber,
+            smallChestNumberHeightInches:
+              batchChestMode === 'on'
+                ? batchChestHeight
+                : matched?.smallChestNumberHeightInches || 3.0,
             status: matched ? 'matched' : 'unmatched_code',
             errorMessage: matched ? undefined : 'Preset not found',
           };
         }
         return ord;
       })
+    );
+  };
+
+  const handleDeleteUnmatchedOrder = (orderId: string) => {
+    const targetOrder = parsedOrders.find((o) => o.id === orderId);
+    if (!targetOrder) return;
+
+    const lineMatch = orderId.match(/^order-(\d+)-(\d+)-(.*)$/);
+    const parsedLineIdx = lineMatch ? parseInt(lineMatch[1], 10) : -1;
+    const lines = rawText.split('\n');
+
+    let removedLineIdx = -1;
+    let updatedMultiQtyRawLine: string | null = null;
+    const siblingsForLine =
+      parsedLineIdx >= 0
+        ? parsedOrders.filter((o) => o.id.startsWith(`order-${parsedLineIdx}-`))
+        : [];
+
+    if (siblingsForLine.length > 1 && parsedLineIdx >= 0 && typeof lines[parsedLineIdx] === 'string') {
+      // Multi-quantity line: decrement the quantity in rawText instead of deleting sibling orders
+      const nextQty = siblingsForLine.length - 1;
+      const lineParts = lines[parsedLineIdx].split(/([,;\t]+)/);
+      // Parts with separators captured: col0=0, sep=1, col1=2, sep=3, col2=4, sep=5, col3=6, sep=7, col4=8
+      if (lineParts.length >= 9) {
+        lineParts[8] = ` ${nextQty}`;
+        lines[parsedLineIdx] = lineParts.join('');
+        updatedMultiQtyRawLine = lines[parsedLineIdx].trim();
+        setRawText(lines.join('\n'));
+      }
+    } else {
+      // Single-quantity line: remove the matching line from rawText
+      if (parsedLineIdx >= 0 && lines[parsedLineIdx]?.trim() === targetOrder.rawLine) {
+        removedLineIdx = parsedLineIdx;
+      } else {
+        removedLineIdx = lines.findIndex((line) => line.trim() === targetOrder.rawLine);
+      }
+
+      if (removedLineIdx >= 0) {
+        lines.splice(removedLineIdx, 1);
+        setRawText(lines.join('\n'));
+      }
+    }
+
+    setParsedOrders((prev) =>
+      prev
+        .filter((ord) => ord.id !== orderId)
+        .map((ord) => {
+          let nextOrd = ord;
+          if (
+            updatedMultiQtyRawLine !== null &&
+            parsedLineIdx >= 0 &&
+            ord.id.startsWith(`order-${parsedLineIdx}-`)
+          ) {
+            nextOrd = { ...nextOrd, rawLine: updatedMultiQtyRawLine };
+          }
+          if (removedLineIdx >= 0) {
+            const m = nextOrd.id.match(/^order-(\d+)-(\d+)-(.*)$/);
+            if (m) {
+              const idx = parseInt(m[1], 10);
+              if (idx > removedLineIdx) {
+                nextOrd = {
+                  ...nextOrd,
+                  id: `order-${idx - 1}-${m[2]}-${m[3]}`,
+                };
+              }
+            }
+          }
+          return nextOrd;
+        })
     );
   };
 
@@ -129,12 +250,28 @@ export const BulkInputSection: React.FC<BulkInputSectionProps> = ({
       setRawText(content);
       const parsed = parseBulkInput(content, presetsMap);
       setParsedOrders(parsed);
+      setStatusFilter('all');
     };
     reader.readAsText(file);
   };
 
+  const handleSelectFilter = (nextFilter: 'all' | 'matched' | 'unmatched') => {
+    setStatusFilter((prev) => (prev === nextFilter && nextFilter !== 'all' ? 'all' : nextFilter));
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      ordersTableCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   const matchedCount = parsedOrders.filter((o) => o.status === 'matched').length;
   const unmatchedCount = parsedOrders.filter((o) => o.status === 'unmatched_code').length;
+
+  const filteredOrderEntries = parsedOrders
+    .map((ord, index) => ({ ord, originalIndex: index }))
+    .filter(({ ord }) => {
+      if (statusFilter === 'matched') return ord.status === 'matched';
+      if (statusFilter === 'unmatched') return ord.status === 'unmatched_code';
+      return true;
+    });
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -181,20 +318,51 @@ export const BulkInputSection: React.FC<BulkInputSectionProps> = ({
               className="w-full bg-zinc-950 text-zinc-300 font-mono text-xs p-4 rounded-lg border border-zinc-800 focus:border-zinc-600 focus:outline-none placeholder:text-zinc-600 leading-relaxed resize-none"
             />
 
-            <div className="flex items-center justify-between mt-3 text-xs text-zinc-400">
-              <div className="flex items-center space-x-3 font-mono text-xs">
-                <span>Total Items: <strong className="text-white">{parsedOrders.length}</strong></span>
+            <div className="flex flex-wrap items-center justify-between gap-2 mt-3 text-xs text-zinc-400">
+              <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                <button
+                  type="button"
+                  onClick={() => handleSelectFilter('all')}
+                  className={`px-2 py-1 rounded border transition-all cursor-pointer ${
+                    statusFilter === 'all'
+                      ? 'bg-zinc-800 text-white border-zinc-600 font-bold'
+                      : 'bg-zinc-950/60 text-zinc-400 border-zinc-800 hover:text-white'
+                  }`}
+                  title="Show all parsed orders"
+                >
+                  Total Items: <strong className="text-white">{parsedOrders.length}</strong>
+                </button>
+
                 {matchedCount > 0 && (
-                  <span className="text-emerald-400 font-mono flex items-center space-x-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectFilter('matched')}
+                    className={`px-2 py-1 rounded border font-mono flex items-center space-x-1 transition-all cursor-pointer ${
+                      statusFilter === 'matched'
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400 font-bold shadow'
+                        : 'bg-emerald-950/20 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/15'
+                    }`}
+                    title="Click to filter only Matched orders"
+                  >
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>{matchedCount} Matched</span>
-                  </span>
+                  </button>
                 )}
+
                 {unmatchedCount > 0 && (
-                  <span className="text-amber-400 font-mono flex items-center space-x-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectFilter('unmatched')}
+                    className={`px-2 py-1 rounded border font-mono flex items-center space-x-1 transition-all cursor-pointer ${
+                      statusFilter === 'unmatched'
+                        ? 'bg-amber-500 text-zinc-950 border-amber-400 font-extrabold shadow'
+                        : 'bg-amber-500/10 text-amber-400 border-amber-500/40 hover:bg-amber-500/20'
+                    }`}
+                    title="Click to show only Unmatched orders"
+                  >
                     <AlertTriangle className="w-3.5 h-3.5" />
                     <span>{unmatchedCount} Unmatched</span>
-                  </span>
+                  </button>
                 )}
               </div>
 
@@ -208,6 +376,7 @@ export const BulkInputSection: React.FC<BulkInputSectionProps> = ({
                   onClick={() => {
                     setRawText('');
                     setParsedOrders([]);
+                    setStatusFilter('all');
                   }}
                   className="text-zinc-500 hover:text-red-400 p-1"
                   title="Clear Input"
@@ -328,32 +497,144 @@ export const BulkInputSection: React.FC<BulkInputSectionProps> = ({
         </div>
 
         {/* Right Column: Parsed Orders Table & Process Button */}
-        <div className="lg:col-span-6 space-y-4">
+        <div ref={ordersTableCardRef} className="lg:col-span-6 space-y-4">
           <div className="bg-zinc-900/50 rounded-xl border border-zinc-800 p-5 shadow-xl flex flex-col justify-between min-h-[480px]">
             <div>
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center space-x-2">
                   <ListFilter className="w-4 h-4 text-red-400" />
-                  <span>Parsed Orders Table ({parsedOrders.length})</span>
+                  <span>
+                    {statusFilter === 'unmatched'
+                      ? `Unmatched Orders (${filteredOrderEntries.length})`
+                      : statusFilter === 'matched'
+                      ? `Matched Orders (${filteredOrderEntries.length})`
+                      : `Parsed Orders Table (${parsedOrders.length})`}
+                  </span>
                 </h3>
 
-                <span className="text-xs text-zinc-400 font-mono">
-                  Target Canvas: <strong className="text-white">39" Roll Width</strong>
-                </span>
+                <div className="flex items-center space-x-2 text-xs font-mono">
+                  <span className="text-zinc-400">Target Roll:</span>
+                  {setLayoutSettings ? (
+                    <div className="flex items-center space-x-1 bg-zinc-950 p-0.5 rounded border border-zinc-800">
+                      <button
+                        type="button"
+                        onClick={() => setLayoutSettings((prev) => ({ ...prev, rollWidthInches: 23.0 }))}
+                        className={`px-2 py-0.5 rounded text-[11px] font-bold transition-all ${
+                          activeRollWidth === 23.0
+                            ? 'bg-red-600 text-white shadow'
+                            : 'text-zinc-400 hover:text-white'
+                        }`}
+                        title="23-inch Standard DTF Roll (60cm)"
+                      >
+                        23" (Standard)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLayoutSettings((prev) => ({ ...prev, rollWidthInches: 39.0 }))}
+                        className={`px-2 py-0.5 rounded text-[11px] font-bold transition-all ${
+                          activeRollWidth === 39.0
+                            ? 'bg-red-600 text-white shadow'
+                            : 'text-zinc-400 hover:text-white'
+                        }`}
+                        title="39-inch Wide DTF Roll (100cm)"
+                      >
+                        39" (Wide)
+                      </button>
+                    </div>
+                  ) : (
+                    <strong className="text-white">{activeRollWidth}" Roll Width</strong>
+                  )}
+                </div>
               </div>
+
+              {parsedOrders.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3 bg-zinc-950/70 p-1.5 rounded-lg border border-zinc-800 font-mono text-[11px]">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter('all')}
+                      className={`px-2.5 py-1 rounded transition-all ${
+                        statusFilter === 'all'
+                          ? 'bg-zinc-800 text-white font-bold shadow'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      All ({parsedOrders.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter('matched')}
+                      className={`px-2.5 py-1 rounded transition-all ${
+                        statusFilter === 'matched'
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold'
+                          : 'text-zinc-400 hover:text-emerald-300'
+                      }`}
+                    >
+                      Matched ({matchedCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter('unmatched')}
+                      className={`px-2.5 py-1 rounded flex items-center space-x-1 transition-all ${
+                        statusFilter === 'unmatched'
+                          ? 'bg-amber-500 text-zinc-950 font-extrabold shadow'
+                          : unmatchedCount > 0
+                          ? 'text-amber-400 hover:bg-amber-500/15'
+                          : 'text-zinc-500'
+                      }`}
+                    >
+                      {unmatchedCount > 0 && <AlertTriangle className="w-3 h-3" />}
+                      <span>Unmatched ({unmatchedCount})</span>
+                    </button>
+                  </div>
+
+                  {statusFilter !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter('all')}
+                      className="text-[10px] text-zinc-400 hover:text-white px-2 py-0.5 underline"
+                    >
+                      Show All
+                    </button>
+                  )}
+                </div>
+              )}
 
               {parsedOrders.length === 0 ? (
                 <div className="bg-zinc-950 rounded-xl border border-dashed border-zinc-800 p-12 text-center flex flex-col items-center justify-center">
                   <Layers className="w-10 h-10 text-zinc-600 mb-3" />
                   <p className="text-zinc-400 text-xs font-bold uppercase tracking-wider">No Orders Parsed Yet</p>
                   <p className="text-zinc-500 text-xs mt-1 max-w-sm font-mono">
-                    Paste your order lines in the box on the left or click "Load Sample 1" to test auto-nesting.
+                    Paste your order lines in the box on the left or click "Load Sample Batch" to test auto-nesting.
                   </p>
+                </div>
+              ) : filteredOrderEntries.length === 0 ? (
+                <div className="bg-zinc-950 rounded-xl border border-dashed border-emerald-500/30 p-10 text-center flex flex-col items-center justify-center space-y-3">
+                  <CheckCircle2 className="w-9 h-9 text-emerald-400" />
+                  <div>
+                    <p className="text-emerald-300 text-xs font-bold uppercase tracking-wider">
+                      {statusFilter === 'unmatched'
+                        ? 'No Unmatched Orders Remaining'
+                        : 'No Orders Match This Filter'}
+                    </p>
+                    <p className="text-zinc-400 text-xs mt-1 font-mono">
+                      {statusFilter === 'unmatched'
+                        ? 'Every order line has a valid matched design preset.'
+                        : 'Switch back to All orders to inspect the full batch.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter('all')}
+                    className="px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-mono font-bold rounded border border-zinc-700"
+                  >
+                    Show All {parsedOrders.length} Orders
+                  </button>
                 </div>
               ) : (
                 <div className="overflow-x-auto max-h-[380px] overflow-y-auto rounded-lg border border-zinc-800">
                   <table className="w-full text-left text-xs text-zinc-300">
-                    <thead className="bg-zinc-950 text-zinc-500 uppercase font-mono text-[10px] sticky top-0 border-b border-zinc-800">
+                    <thead className="bg-zinc-950 text-zinc-500 uppercase font-mono text-[10px] sticky top-0 border-b border-zinc-800 z-10">
                       <tr>
                         <th className="p-3">#</th>
                         <th className="p-3">Design Code</th>
@@ -365,25 +646,39 @@ export const BulkInputSection: React.FC<BulkInputSectionProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-800/60 font-mono bg-zinc-950/60">
-                      {parsedOrders.map((ord, idx) => (
-                        <tr key={ord.id} className="hover:bg-zinc-800/50 transition-colors">
-                          <td className="p-3 text-zinc-500">{idx + 1}</td>
+                      {filteredOrderEntries.map(({ ord, originalIndex }) => (
+                        <tr
+                          key={ord.id}
+                          className={`transition-colors ${
+                            ord.status === 'unmatched_code'
+                              ? 'bg-amber-950/20 hover:bg-amber-950/35'
+                              : 'hover:bg-zinc-800/50'
+                          }`}
+                        >
+                          <td className="p-3 text-zinc-500 font-bold">{originalIndex + 1}</td>
                           <td className="p-3 font-bold">
                             {ord.status === 'matched' ? (
                               <span className="text-red-400">{ord.designCode}</span>
                             ) : (
-                              <select
-                                value={ord.designCode}
-                                onChange={(e) => handleRemapDesignCode(ord.id, e.target.value)}
-                                className="bg-amber-950 text-amber-300 border border-amber-500/40 rounded px-1.5 py-1 text-xs focus:outline-none"
-                              >
-                                <option value="">Select Code...</option>
-                                {presets.map((p) => (
-                                   <option key={p.id} value={p.code}>
-                                     {p.code} ({p.teamName})
-                                   </option>
-                                ))}
-                              </select>
+                              <div className="space-y-1">
+                                {ord.designCode && (
+                                  <div className="text-[10px] text-amber-300/90 font-mono">
+                                    Unknown: <span className="underline">{ord.designCode}</span>
+                                  </div>
+                                )}
+                                <select
+                                  value=""
+                                  onChange={(e) => handleRemapDesignCode(ord.id, e.target.value)}
+                                  className="bg-amber-950 text-amber-200 border border-amber-500/60 rounded px-1.5 py-1 text-xs focus:outline-none max-w-[190px]"
+                                >
+                                  <option value="">Fix Code ({ord.designCode || 'Empty'})...</option>
+                                  {presets.map((p) => (
+                                     <option key={p.id} value={p.code}>
+                                       {p.code} ({p.teamName})
+                                     </option>
+                                  ))}
+                                </select>
+                              </div>
                             )}
                           </td>
                           <td className="p-3 text-white font-bold tracking-wider uppercase">{ord.customerName}</td>
@@ -431,10 +726,21 @@ export const BulkInputSection: React.FC<BulkInputSectionProps> = ({
                                 <span>Matched</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-amber-500/10 text-amber-400 border border-amber-500/30">
-                                <AlertTriangle className="w-3 h-3" />
-                                <span>Unmapped</span>
-                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-amber-500/10 text-amber-400 border border-amber-500/30">
+                                  <AlertTriangle className="w-3 h-3" />
+                                  <span>Unmatched</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteUnmatchedOrder(ord.id)}
+                                  title="Delete this unmatched order and remove its line from Paste Order Lines"
+                                  aria-label={`Delete unmatched order ${ord.customerName || ord.designCode || originalIndex + 1}`}
+                                  className="p-1.5 rounded text-zinc-400 hover:text-red-400 hover:bg-red-500/15 border border-transparent hover:border-red-500/30 transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -457,7 +763,7 @@ export const BulkInputSection: React.FC<BulkInputSectionProps> = ({
                 }`}
               >
                 <Sparkles className="w-4 h-4 text-white" />
-                <span>Generate Sheet & 39" DTF Roll Layout</span>
+                <span>Generate Sheet & {activeRollWidth}" DTF Roll Layout</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>

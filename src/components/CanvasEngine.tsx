@@ -11,12 +11,6 @@ import {
   Ruler,
   Scissors,
   Move,
-  AlignLeft,
-  AlignCenter,
-  AlignRight,
-  AlignStartVertical,
-  AlignEndVertical,
-  AlignVerticalSpaceAround,
   Grid,
   Layers,
   Sparkles,
@@ -38,20 +32,45 @@ import {
   ArrowUp,
   ArrowDown,
   X,
+  Plus,
+  Check,
+  Type,
+  Minimize2,
+  Expand,
+  PanelRightClose,
+  PanelRightOpen,
+  Settings,
 } from 'lucide-react';
-import { CanvasItem, DigitNestingMode, DigitSplitLogEntry, LayoutSettings, RollMetrics } from '../types';
+import {
+  CanvasItem,
+  DesignPreset,
+  DigitNestingMode,
+  DigitSplitLogEntry,
+  GarmentSize,
+  LayoutSettings,
+  OrderItem,
+  RollMetrics,
+} from '../types';
 import { renderItemToCanvas, addImageLoadListener, getLoadedImage } from '../utils/canvasRenderer';
 import { checkCollisions, generateAutoNestingLayout } from '../utils/nestingEngine';
 import {
   calculateTightTextDimensions,
   computeCurvedTextLayout,
   CurvedGlyphExtent,
+  getAssetInkCropBox,
   getCachedAssetAspectRatio,
   getDefaultLetterRatio,
   isPresetCurved,
+  measureCalibratedFontInkMetrics,
+  scanTextInkAtFontSize,
   tokenizeNameCharacters,
 } from '../utils/textMeasurement';
 import { DOT_HEIGHT_RATIO } from '../utils/letterAssetHelper';
+import {
+  calculateRollCostTk,
+  DEFAULT_RATE_PER_39_INCHES_TK,
+  getRatePer39InchesTk,
+} from '../utils/pricing';
 import { ModificationTrackerPanel } from './ModificationTrackerPanel';
 
 interface CanvasEngineProps {
@@ -61,7 +80,11 @@ interface CanvasEngineProps {
   setLayoutSettings: React.Dispatch<React.SetStateAction<LayoutSettings>>;
   metrics: RollMetrics;
   setMetrics: (metrics: RollMetrics) => void;
-  orders: any[];
+  orders: OrderItem[];
+  setOrders?: React.Dispatch<React.SetStateAction<OrderItem[]>>;
+  presets?: DesignPreset[];
+  rawText?: string;
+  setRawText?: React.Dispatch<React.SetStateAction<string>> | ((text: string) => void);
   externalModificationLogs?: DigitSplitLogEntry[];
   setExternalModificationLogs?: React.Dispatch<React.SetStateAction<DigitSplitLogEntry[]>>;
 }
@@ -115,6 +138,142 @@ function getGroupBoundingBox(items: CanvasItem[]) {
   };
 }
 
+function normalizeAngleDeg(deg: number): number {
+  return ((Math.round(deg) % 360) + 360) % 360;
+}
+
+function inferSelectionRotation(itemsList: CanvasItem[], fallbackAngle: number = 0): number {
+  if (itemsList.length === 0) return 0;
+  const firstRot = normalizeAngleDeg(itemsList[0].rotation || 0);
+  if (itemsList.length === 1) return firstRot;
+  const allUniform = itemsList.every((it) => {
+    const r = normalizeAngleDeg(it.rotation || 0);
+    const diff = Math.abs(r - firstRot);
+    return diff <= 1 || diff >= 359;
+  });
+  return allUniform ? firstRot : normalizeAngleDeg(fallbackAngle);
+}
+
+interface RotationItemSnapshot {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+}
+
+function computeGroupRotatedItems(
+  sourceItems: CanvasItem[],
+  targetIdSet: Set<string>,
+  deltaDeg: number,
+  groupCx: number,
+  groupCy: number,
+  initialMap?: Map<string, RotationItemSnapshot>
+): CanvasItem[] {
+  const rad = (deltaDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const multi = targetIdSet.size > 1;
+
+  return sourceItems.map((it) => {
+    if (!targetIdSet.has(it.id)) return it;
+    const base = initialMap?.get(it.id) ?? {
+      x: it.x,
+      y: it.y,
+      width: it.width,
+      height: it.height,
+      rotation: it.rotation || 0,
+    };
+    const nextRot = normalizeAngleDeg((base.rotation || 0) + deltaDeg);
+
+    if (!multi) {
+      return {
+        ...it,
+        rotation: nextRot,
+      };
+    }
+
+    const itemCx = base.x + base.width / 2;
+    const itemCy = base.y + base.height / 2;
+    const dx = itemCx - groupCx;
+    const dy = itemCy - groupCy;
+    const newCx = groupCx + (dx * cos - dy * sin);
+    const newCy = groupCy + (dx * sin + dy * cos);
+
+    return {
+      ...it,
+      x: parseFloat((newCx - base.width / 2).toFixed(2)),
+      y: parseFloat((newCy - base.height / 2).toFixed(2)),
+      rotation: nextRot,
+    };
+  });
+}
+
+function findOpenSpotOnSheet(
+  existingItems: CanvasItem[],
+  itemW: number,
+  itemH: number,
+  rotationDeg: number,
+  rollWidthInches: number,
+  cutGap: number
+): { x: number; y: number } {
+  const safeGap = Math.max(0.05, cutGap || 0.1);
+  const edgePad = Math.max(0.15, safeGap);
+  const rad = ((rotationDeg || 0) * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(rad));
+  const sin = Math.abs(Math.sin(rad));
+  const aabbW = itemW * cos + itemH * sin;
+  const aabbH = itemW * sin + itemH * cos;
+
+  const existingBBoxes = existingItems
+    .filter((it) => it.x + it.width > 0 && it.x < rollWidthInches)
+    .map((it) => getItemBoundingBox(it));
+
+  const yCandidatesSet = new Set<number>([edgePad]);
+  const xCandidatesSet = new Set<number>([edgePad]);
+
+  existingBBoxes.forEach((b) => {
+    yCandidatesSet.add(parseFloat(Math.max(edgePad, b.y).toFixed(2)));
+    yCandidatesSet.add(parseFloat((b.y + b.height + safeGap).toFixed(2)));
+    xCandidatesSet.add(parseFloat((b.x + b.width + safeGap).toFixed(2)));
+  });
+
+  const maxBottom = existingBBoxes.reduce((acc, b) => Math.max(acc, b.y + b.height), 0);
+  yCandidatesSet.add(parseFloat((maxBottom > 0 ? maxBottom + safeGap : edgePad).toFixed(2)));
+
+  const sortedYs = Array.from(yCandidatesSet).sort((a, b) => a - b);
+  const maxValidX = Math.max(edgePad, rollWidthInches - edgePad - aabbW);
+  const sortedXs = Array.from(xCandidatesSet)
+    .filter((x) => x >= edgePad - 0.001 && x <= maxValidX + 0.001)
+    .sort((a, b) => a - b);
+
+  const halfPad = Math.max(0.02, safeGap * 0.85);
+
+  for (const candY of sortedYs) {
+    for (const candX of sortedXs) {
+      const clampedX = Math.min(maxValidX, Math.max(edgePad, candX));
+      const overlaps = existingBBoxes.some(
+        (b) =>
+          clampedX < b.x + b.width + halfPad &&
+          clampedX + aabbW + halfPad > b.x &&
+          candY < b.y + b.height + halfPad &&
+          candY + aabbH + halfPad > b.y
+      );
+      if (!overlaps) {
+        return {
+          x: parseFloat((clampedX + (aabbW - itemW) / 2).toFixed(2)),
+          y: parseFloat((candY + (aabbH - itemH) / 2).toFixed(2)),
+        };
+      }
+    }
+  }
+
+  return {
+    x: parseFloat(edgePad.toFixed(2)),
+    y: parseFloat((maxBottom > 0 ? maxBottom + safeGap : edgePad).toFixed(2)),
+  };
+}
+
 export type ResizeHandleType = 'nw' | 'ne' | 'sw' | 'se' | 'n' | 's' | 'w' | 'e';
 
 export const CanvasEngine: React.FC<CanvasEngineProps> = ({
@@ -125,6 +284,10 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
   metrics,
   setMetrics,
   orders,
+  setOrders,
+  presets = [],
+  rawText,
+  setRawText,
   externalModificationLogs,
   setExternalModificationLogs,
 }) => {
@@ -157,6 +320,28 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
   const [zoom, setZoom] = useState<number>(0.65); // Scale factor
   const [fontTick, setFontTick] = useState<number>(0);
 
+  // Direct Inline Text Editing, Add New Item Modal & Pricing Rate Settings State
+  const [inlineEditText, setInlineEditText] = useState<string>('');
+  const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
+  const [addMode, setAddMode] = useState<'name' | 'number' | 'both'>('both');
+  const [addPresetCode, setAddPresetCode] = useState<string>('');
+  const [addNameText, setAddNameText] = useState<string>('');
+  const [addNumberText, setAddNumberText] = useState<string>('');
+  const [isEditingCostRate, setIsEditingCostRate] = useState<boolean>(false);
+  const [costRateDraft, setCostRateDraft] = useState<string>(() =>
+    String(getRatePer39InchesTk(layoutSettings.costPer39InchesTk))
+  );
+  const [addGarmentSize, setAddGarmentSize] = useState<GarmentSize>('Adult');
+  const [addChestNumber, setAddChestNumber] = useState<boolean>(false);
+  const [addFormError, setAddFormError] = useState<string>('');
+  const [groupRotationAngle, setGroupRotationAngle] = useState<number>(0);
+  const [isRightPanelOpen, setIsRightPanelOpen] = useState<boolean>(true);
+  const [isFullScreen, setIsFullScreen] = useState<boolean>(false);
+  const [isSpacePressed, setIsSpacePressed] = useState<boolean>(false);
+  const [isSpacePanning, setIsSpacePanning] = useState<boolean>(false);
+  const [alignTargetMode, setAlignTargetMode] = useState<'selection' | 'sheet'>('selection');
+  const [hoveredAlignLabel, setHoveredAlignLabel] = useState<string | null>(null);
+
   // Mobile / Touch Editing State (Desktop mouse behavior remains unchanged)
   const [touchMode, setTouchMode] = useState<'select' | 'pan'>('select');
   const [mobileMultiSelect, setMobileMultiSelect] = useState<boolean>(false);
@@ -175,6 +360,8 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const scrollWrapperRef = useRef<HTMLDivElement | null>(null);
   const inspectorSectionRef = useRef<HTMLDivElement | null>(null);
+  const inlineQuickInputRef = useRef<HTMLInputElement | null>(null);
+  const skipNextBlurCommitRef = useRef<boolean>(false);
   const vTrackInnerRef = useRef<HTMLDivElement | null>(null);
   const hTrackInnerRef = useRef<HTMLDivElement | null>(null);
 
@@ -189,6 +376,21 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     lastMidY: number;
   } | null>(null);
   const pendingPinchScrollRef = useRef<{ left: number; top: number } | null>(null);
+  const pendingCursorZoomRef = useRef<{
+    canvasX: number;
+    canvasY: number;
+    clientX: number;
+    clientY: number;
+  } | null>(null);
+  const isSpacePressedRef = useRef<boolean>(false);
+  const fitSheetToScreenRef = useRef<() => void>(() => {});
+  const spacePanSessionRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startScrollLeft: number;
+    startScrollTop: number;
+  } | null>(null);
   const gestureWasMultiTouchRef = useRef<boolean>(false);
   const vScrollDragOffsetRef = useRef<number>(0);
   const hScrollDragOffsetRef = useRef<number>(0);
@@ -247,6 +449,13 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
   const [history, setHistory] = useState<CanvasItem[][]>(() => [canvasItems]);
   const [historyIndex, setHistoryIndex] = useState<number>(0);
   const dragStartSnapshotRef = useRef<CanvasItem[] | null>(null);
+  const rotationSliderSessionRef = useRef<{
+    baseAngle: number;
+    groupCx: number;
+    groupCy: number;
+    initialItems: Map<string, RotationItemSnapshot>;
+    startSnapshot: CanvasItem[];
+  } | null>(null);
 
   // Sync initial canvasItems into history if history only had empty state on first real load
   useEffect(() => {
@@ -285,38 +494,59 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
   // Undo Handler
   const handleUndo = useCallback(() => {
+    rotationSliderSessionRef.current = null;
     if (historyIndex > 0) {
       const nextIdx = historyIndex - 1;
       const targetState = history[nextIdx];
       if (targetState) {
+        canvasItemsRef.current = targetState;
         setCanvasItems(targetState);
         setHistoryIndex(nextIdx);
         const existingIds = new Set(targetState.map((i) => i.id));
-        setSelectedItemIds((prev) => prev.filter((id) => existingIds.has(id)));
+        const survivingIds = selectedItemIds.filter((id) => existingIds.has(id));
+        setSelectedItemIds(survivingIds);
+        const survivingItems = targetState.filter((i) => survivingIds.includes(i.id));
+        setGroupRotationAngle(inferSelectionRotation(survivingItems, 0));
       }
     }
-  }, [history, historyIndex, setCanvasItems]);
+  }, [history, historyIndex, selectedItemIds, setCanvasItems]);
 
   // Redo Handler
   const handleRedo = useCallback(() => {
+    rotationSliderSessionRef.current = null;
     if (historyIndex < history.length - 1) {
       const nextIdx = historyIndex + 1;
       const targetState = history[nextIdx];
       if (targetState) {
+        canvasItemsRef.current = targetState;
         setCanvasItems(targetState);
         setHistoryIndex(nextIdx);
         const existingIds = new Set(targetState.map((i) => i.id));
-        setSelectedItemIds((prev) => prev.filter((id) => existingIds.has(id)));
+        const survivingIds = selectedItemIds.filter((id) => existingIds.has(id));
+        setSelectedItemIds(survivingIds);
+        const survivingItems = targetState.filter((i) => survivingIds.includes(i.id));
+        setGroupRotationAngle(inferSelectionRotation(survivingItems, 0));
       }
     }
-  }, [history, historyIndex, setCanvasItems]);
+  }, [history, historyIndex, selectedItemIds, setCanvasItems]);
 
-  // Keyboard Arrow Key Nudging, Shortcuts & Undo/Redo Listener
+  // Keyboard Arrow Key Nudging, Space+Drag Panning, Fit (Ctrl+0) & Undo/Redo Listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // Ignore if typing inside text inputs, textareas, or selects
       const activeTag = document.activeElement?.tagName?.toLowerCase();
       if (activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') {
+        return;
+      }
+
+      if (e.code === 'Space' || e.key === ' ') {
+        if (!isAddModalOpen) {
+          e.preventDefault();
+          if (!isSpacePressedRef.current) {
+            isSpacePressedRef.current = true;
+            setIsSpacePressed(true);
+          }
+        }
         return;
       }
 
@@ -339,6 +569,13 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
         return;
       }
 
+      // Fit to Screen: Ctrl+0 or Cmd+0
+      if (isCtrlOrCmd && e.key === '0') {
+        e.preventDefault();
+        fitSheetToScreenRef.current();
+        return;
+      }
+
       // Select All: Ctrl+A or Cmd+A
       if (isCtrlOrCmd && e.key.toLowerCase() === 'a') {
         e.preventDefault();
@@ -346,7 +583,13 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
         return;
       }
 
-      if (selectedItemIds.length === 0) return;
+      if (selectedItemIds.length === 0) {
+        if (e.key === 'Escape' && isFullScreen && !isAddModalOpen) {
+          e.preventDefault();
+          setIsFullScreen(false);
+        }
+        return;
+      }
 
       // Nudge amount: Default 0.10" (fine adjustment), Shift + Arrow: 0.50" (faster nudge)
       const nudgeAmount = e.shiftKey ? 0.50 : 0.10;
@@ -410,15 +653,43 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
       }
     };
 
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space' || e.key === ' ') {
+        const activeTag = document.activeElement?.tagName?.toLowerCase();
+        if (activeTag !== 'input' && activeTag !== 'textarea' && activeTag !== 'select' && !isAddModalOpen) {
+          e.preventDefault();
+        }
+        isSpacePressedRef.current = false;
+        setIsSpacePressed(false);
+        if (spacePanSessionRef.current) {
+          spacePanSessionRef.current = null;
+          setIsSpacePanning(false);
+        }
+      }
+    };
+
+    const handleWindowBlur = () => {
+      isSpacePressedRef.current = false;
+      setIsSpacePressed(false);
+      spacePanSessionRef.current = null;
+      setIsSpacePanning(false);
+    };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedItemIds, handleUndo, handleRedo, applyCanvasItemsWithHistory]);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
+  }, [selectedItemIds, isAddModalOpen, isFullScreen, handleUndo, handleRedo, applyCanvasItemsWithHistory]);
 
   const PASTEBOARD_MARGIN_X = 10; // 10 inches left and right pasteboard workspace
   const PASTEBOARD_MARGIN_Y = 3;  // 3 inches top and bottom pasteboard workspace
 
   const pixelsPerInch = 20 * zoom; // Scale factor for screen display
-  const rollWidthInches = layoutSettings.rollWidthInches || 39.0;
+  const rollWidthInches = layoutSettings.rollWidthInches || 23.0;
   const workspaceWidthInches = rollWidthInches + PASTEBOARD_MARGIN_X * 2;
   const canvasWidthPx = Math.round(workspaceWidthInches * pixelsPerInch);
 
@@ -460,7 +731,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
       ? wrapper.clientWidth
       : Math.max(240, realScreenW - 56);
     const idealZoom = parseFloat(
-      Math.max(0.20, Math.min(0.65, (availW - 10) / (rollWidthInches * 20))).toFixed(2)
+      Math.max(0.15, Math.min(0.85, (availW - 10) / (rollWidthInches * 20))).toFixed(2)
     );
     zoomRef.current = idealZoom;
     setZoom(idealZoom);
@@ -468,6 +739,96 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
       setTimeout(() => centerSheetHorizontally(idealZoom), 60);
     });
   }, [rollWidthInches, centerSheetHorizontally]);
+
+  const applyZoomAtViewportPoint = useCallback((nextZoomRaw: number, clientX?: number, clientY?: number) => {
+    const nextZoom = Math.max(0.15, Math.min(3.0, parseFloat(nextZoomRaw.toFixed(3))));
+    const prevZoom = zoomRef.current;
+    if (Math.abs(nextZoom - prevZoom) < 0.001) return;
+
+    const canvas = canvasRef.current;
+    const wrapper = scrollWrapperRef.current;
+    if (canvas && wrapper) {
+      const wRect = wrapper.getBoundingClientRect();
+      const cRect = canvas.getBoundingClientRect();
+      const anchorX = clientX ?? wRect.left + wRect.width / 2;
+      const anchorY = clientY ?? wRect.top + wRect.height / 2;
+
+      pendingCursorZoomRef.current = {
+        canvasX: (anchorX - cRect.left) / prevZoom,
+        canvasY: (anchorY - cRect.top) / prevZoom,
+        clientX: anchorX,
+        clientY: anchorY,
+      };
+    }
+
+    zoomRef.current = nextZoom;
+    setZoom(nextZoom);
+  }, []);
+
+  const fitSheetToScreen = useCallback(() => {
+    const wrapper = scrollWrapperRef.current;
+    if (!wrapper) return;
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      fitSheetForMobile();
+      return;
+    }
+
+    const availW = Math.max(280, wrapper.clientWidth - 28);
+    const availH = Math.max(260, wrapper.clientHeight - 36);
+    const totalHeightInches = metrics.totalRollLengthInches || 24.0;
+
+    const widthFit = availW / ((rollWidthInches + 1.5) * 20);
+    const heightFit = availH / ((totalHeightInches + 1.5) * 20);
+    const rawIdeal =
+      totalHeightInches <= rollWidthInches * 1.85 ? Math.min(widthFit, heightFit) : widthFit;
+    const idealZoom = parseFloat(Math.max(0.15, Math.min(2.5, rawIdeal)).toFixed(2));
+
+    pendingCursorZoomRef.current = null;
+    pendingPinchScrollRef.current = null;
+    zoomRef.current = idealZoom;
+    setZoom(idealZoom);
+
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        centerSheetHorizontally(idealZoom);
+        if (scrollWrapperRef.current) {
+          const ppi = 20 * idealZoom;
+          scrollWrapperRef.current.scrollTop = Math.max(0, PASTEBOARD_MARGIN_Y * ppi - 24);
+          syncMobileScrollMetrics();
+        }
+      }, 40);
+    });
+  }, [centerSheetHorizontally, fitSheetForMobile, metrics.totalRollLengthInches, rollWidthInches, syncMobileScrollMetrics]);
+  fitSheetToScreenRef.current = fitSheetToScreen;
+
+  // Prevent Chrome whole-page zoom & perform Illustrator-style cursor-centered Ctrl/Alt + Scroll zoom
+  useEffect(() => {
+    const wrapper = scrollWrapperRef.current;
+    if (!wrapper) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        const clampedDelta = Math.max(-240, Math.min(240, e.deltaY));
+        const zoomFactor = Math.exp(-clampedDelta * 0.0022);
+        applyZoomAtViewportPoint(zoomRef.current * zoomFactor, e.clientX, e.clientY);
+      }
+    };
+
+    const handleMultiTouchMove = (e: TouchEvent) => {
+      if (e.touches.length >= 2) {
+        e.preventDefault();
+      }
+    };
+
+    wrapper.addEventListener('wheel', handleWheel, { passive: false });
+    wrapper.addEventListener('touchmove', handleMultiTouchMove, { passive: false });
+    return () => {
+      wrapper.removeEventListener('wheel', handleWheel);
+      wrapper.removeEventListener('touchmove', handleMultiTouchMove);
+    };
+  }, [applyZoomAtViewportPoint]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -478,34 +839,46 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     }
   }, [fitSheetForMobile]);
 
-  // Apply anchored scroll offset synchronously right after pinch zoom updates canvas dimensions
+  // Apply anchored scroll offset synchronously right after cursor zoom or pinch zoom updates canvas dimensions
   useLayoutEffect(() => {
     const wrapper = scrollWrapperRef.current;
-    if (wrapper && pendingPinchScrollRef.current) {
+    const canvas = canvasRef.current;
+    if (wrapper && canvas && pendingCursorZoomRef.current) {
+      const anchor = pendingCursorZoomRef.current;
+      pendingCursorZoomRef.current = null;
+      const cRect = canvas.getBoundingClientRect();
+      const newScreenX = cRect.left + anchor.canvasX * zoom;
+      const newScreenY = cRect.top + anchor.canvasY * zoom;
+      wrapper.scrollLeft = Math.max(0, wrapper.scrollLeft + (newScreenX - anchor.clientX));
+      wrapper.scrollTop = Math.max(0, wrapper.scrollTop + (newScreenY - anchor.clientY));
+    } else if (wrapper && pendingPinchScrollRef.current) {
       wrapper.scrollLeft = Math.max(0, pendingPinchScrollRef.current.left);
       wrapper.scrollTop = Math.max(0, pendingPinchScrollRef.current.top);
       pendingPinchScrollRef.current = null;
     }
     syncMobileScrollMetrics();
-  }, [zoom, metrics.totalRollLengthInches, canvasItems.length, syncMobileScrollMetrics]);
+  }, [zoom, metrics.totalRollLengthInches, canvasItems.length, isFullScreen, isRightPanelOpen, syncMobileScrollMetrics]);
 
   // Detect collisions
   const collisionsMap = checkCollisions(canvasItems, layoutSettings.marginInches);
 
   // Re-calculate roll metrics when items or settings change
   useEffect(() => {
-    let maxY = 12.0;
-    let totalUsedArea = 0;
-    canvasItems.forEach((it) => {
-      // Calculate metrics based on items inside the active 39" sheet
-      if (it.x >= 0 && it.x < rollWidthInches) {
-        const bbox = getItemBoundingBox(it);
-        if (bbox.y + bbox.height > maxY) maxY = bbox.y + bbox.height;
-        totalUsedArea += it.width * it.height;
-      }
+    const printableItems = canvasItems.filter((it) => {
+      const bbox = getItemBoundingBox(it);
+      return bbox.x + bbox.width > 0.01 && bbox.x < rollWidthInches;
     });
 
-    const totalRollHeight = Math.max(12.0, maxY + (layoutSettings.marginInches || 0.10));
+    const marginGap = typeof layoutSettings.marginInches === 'number' ? layoutSettings.marginInches : 0.2;
+    let maxY = 0;
+    let totalUsedArea = 0;
+    printableItems.forEach((it) => {
+      const bbox = getItemBoundingBox(it);
+      if (bbox.y + bbox.height > maxY) maxY = bbox.y + bbox.height;
+      totalUsedArea += it.width * it.height;
+    });
+
+    const totalRollHeight = printableItems.length > 0 ? Math.max(1.0, maxY + marginGap) : 12.0;
     const capacityArea = rollWidthInches * totalRollHeight;
     const efficiency = Math.min(100, parseFloat(((totalUsedArea / (capacityArea || 1)) * 100).toFixed(1)));
     const waste = parseFloat((100 - efficiency).toFixed(1));
@@ -517,13 +890,13 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
       totalCapacitySquareInches: parseFloat(capacityArea.toFixed(1)),
       wastePercentage: waste,
       efficiencyPercentage: efficiency,
-      totalNamesCount: canvasItems.filter((i) => i.itemType === 'name' && i.x >= 0 && i.x < rollWidthInches).length,
-      totalNumbersCount: canvasItems.filter((i) => i.itemType === 'number' && i.x >= 0 && i.x < rollWidthInches).length,
+      totalNamesCount: printableItems.filter((i) => i.itemType === 'name').length,
+      totalNumbersCount: printableItems.filter((i) => i.itemType === 'number').length,
       totalOrdersCount: orders.length,
       estimatedPrintTimeMinutes: Math.ceil(totalRollHeight / 12.5),
-      estimatedFilmCostUSD: parseFloat((totalRollHeight * 0.18).toFixed(2)),
+      estimatedFilmCostTk: calculateRollCostTk(totalRollHeight, layoutSettings.costPer39InchesTk),
     });
-  }, [canvasItems, layoutSettings, setMetrics]);
+  }, [canvasItems, layoutSettings, orders.length, rollWidthInches, setMetrics]);
 
   // Main Canvas Render Loop (Illustrator Style Pasteboard Workspace)
   useEffect(() => {
@@ -540,13 +913,13 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // 1. Fill entire workspace with Illustrator dark pasteboard gray (#141418)
-    ctx.fillStyle = '#141418';
+    // 1. Fill entire workspace with Illustrator pasteboard gray (#535353)
+    ctx.fillStyle = '#535353';
     ctx.fillRect(0, 0, canvasWidthPx, canvasHeightPx);
 
     // Left & Right Pasteboard text watermark labels
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.font = '900 11px monospace';
     ctx.textAlign = 'center';
 
@@ -565,32 +938,11 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
     // Artboard Drop Shadow
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
     ctx.shadowBlur = 24;
     ctx.shadowOffsetY = 8;
-    ctx.fillStyle = '#050505';
+    ctx.fillStyle = '#606060';
     ctx.fillRect(artboardXPx, artboardYPx, artboardWPx, artboardHPx);
-    ctx.restore();
-
-    // 1-inch Grid lines inside the 39" artboard
-    ctx.save();
-    ctx.translate(artboardXPx, artboardYPx);
-    ctx.strokeStyle = '#18181b';
-    ctx.lineWidth = 1;
-
-    for (let x = 0; x <= rollWidthInches; x++) {
-      ctx.beginPath();
-      ctx.moveTo(x * pixelsPerInch, 0);
-      ctx.lineTo(x * pixelsPerInch, artboardHPx);
-      ctx.stroke();
-    }
-
-    for (let y = 0; y <= totalHeightInches; y++) {
-      ctx.beginPath();
-      ctx.moveTo(0, y * pixelsPerInch);
-      ctx.lineTo(artboardWPx, y * pixelsPerInch);
-      ctx.stroke();
-    }
     ctx.restore();
 
     // Outer 39" Artboard Printable Sheet Edge Border
@@ -604,7 +956,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     ctx.fillRect(artboardXPx, artboardYPx - 20, 200, 20);
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 10px monospace';
-    ctx.fillText(' 39.0" ACTIVE PRINT SHEET', artboardXPx + 6, artboardYPx - 6);
+    ctx.fillText(` ${rollWidthInches.toFixed(1)}" ACTIVE PRINT SHEET`, artboardXPx + 6, artboardYPx - 6);
     ctx.restore();
 
     // 3. Render Canvas Items inside Artboard coordinate system
@@ -929,6 +1281,26 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
         return;
       }
     } else {
+      // Space + Drag (or Middle Mouse Button) hand panning like Illustrator
+      if ((isSpacePressedRef.current && e.button === 0) || e.button === 1) {
+        e.preventDefault();
+        const wrapper = scrollWrapperRef.current;
+        if (wrapper) {
+          if (typeof canvas.setPointerCapture === 'function') {
+            try { canvas.setPointerCapture(e.pointerId); } catch {}
+          }
+          spacePanSessionRef.current = {
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            startScrollLeft: wrapper.scrollLeft,
+            startScrollTop: wrapper.scrollTop,
+          };
+          setIsSpacePanning(true);
+        }
+        return;
+      }
+
       // Only handle primary mouse button
       if (e.button !== 0) return;
     }
@@ -1086,6 +1458,19 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
+    if (spacePanSessionRef.current && spacePanSessionRef.current.pointerId === e.pointerId) {
+      const wrapper = scrollWrapperRef.current;
+      if (wrapper) {
+        const dx = e.clientX - spacePanSessionRef.current.startX;
+        const dy = e.clientY - spacePanSessionRef.current.startY;
+        wrapper.scrollLeft = Math.max(0, spacePanSessionRef.current.startScrollLeft - dx);
+        wrapper.scrollTop = Math.max(0, spacePanSessionRef.current.startScrollTop - dy);
+        syncMobileScrollMetrics();
+      }
+      canvas.style.cursor = 'grabbing';
+      return;
+    }
+
     const isTouch = e.pointerType === 'touch' || e.pointerType === 'pen';
 
     if (isTouch) {
@@ -1100,11 +1485,11 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
         const curMidX = (pts[0].clientX + pts[1].clientX) / 2;
         const curMidY = (pts[0].clientY + pts[1].clientY) / 2;
 
-        const scaleFactor = Math.max(0.25, Math.min(4.0, curDist / pinchStateRef.current.startDist));
+        const scaleFactor = Math.max(0.2, Math.min(5.0, curDist / pinchStateRef.current.startDist));
         const prevZoom = zoomRef.current;
         const nextZoom = Math.max(
-          0.2,
-          Math.min(2.0, parseFloat((pinchStateRef.current.startZoom * scaleFactor).toFixed(3)))
+          0.15,
+          Math.min(3.0, parseFloat((pinchStateRef.current.startZoom * scaleFactor).toFixed(3)))
         );
 
         const panDx = curMidX - pinchStateRef.current.lastMidX;
@@ -1112,16 +1497,14 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
         const wrapper = scrollWrapperRef.current;
         if (wrapper) {
-          const wRect = wrapper.getBoundingClientRect();
-          const relX = curMidX - wRect.left + wrapper.scrollLeft;
-          const relY = curMidY - wRect.top + wrapper.scrollTop;
-          const zoomRatio = nextZoom / Math.max(0.05, prevZoom);
-
-          const targetLeft = relX * zoomRatio - (curMidX - wRect.left) - panDx;
-          const targetTop = relY * zoomRatio - (curMidY - wRect.top) - panDy;
-
           if (Math.abs(nextZoom - prevZoom) >= 0.002) {
-            pendingPinchScrollRef.current = { left: targetLeft, top: targetTop };
+            const cRect = canvas.getBoundingClientRect();
+            pendingCursorZoomRef.current = {
+              canvasX: (pinchStateRef.current.lastMidX - cRect.left) / prevZoom,
+              canvasY: (pinchStateRef.current.lastMidY - cRect.top) / prevZoom,
+              clientX: curMidX,
+              clientY: curMidY,
+            };
             zoomRef.current = nextZoom;
             setZoom(nextZoom);
           } else {
@@ -1157,6 +1540,10 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
     // Update cursor icon and hover status on desktop mouse
     if (!isTouch && !isDragging && !isResizing && !selectionBox) {
+      if (isSpacePressedRef.current) {
+        canvas.style.cursor = 'grab';
+        return;
+      }
       const hitHandle = getHitResizeHandle(mouseX, mouseY, false);
       setHoveredHandle(hitHandle ? hitHandle.handle : null);
 
@@ -1381,6 +1768,20 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (spacePanSessionRef.current && spacePanSessionRef.current.pointerId === e.pointerId) {
+      spacePanSessionRef.current = null;
+      setIsSpacePanning(false);
+      if (canvas && typeof canvas.releasePointerCapture === 'function') {
+        try {
+          if (canvas.hasPointerCapture?.(e.pointerId)) {
+            canvas.releasePointerCapture(e.pointerId);
+          }
+        } catch {}
+      }
+      return;
+    }
+
     const isTouch = e.pointerType === 'touch' || e.pointerType === 'pen';
     if (isTouch) {
       activeTouchPointersRef.current.delete(e.pointerId);
@@ -1405,7 +1806,6 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
       touchTapCandidateRef.current = null;
     }
 
-    const canvas = canvasRef.current;
     if (canvas && typeof canvas.releasePointerCapture === 'function') {
       try {
         if (canvas.hasPointerCapture?.(e.pointerId)) {
@@ -1796,6 +2196,11 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
           const glyphExtentsPx: CurvedGlyphExtent[] = [];
           let calcTokens = tokens;
 
+          const rawStrokePx =
+            !hasLetterAssets && typeof it.preset?.strokeWidth === 'number' && it.preset.strokeWidth > 0
+              ? it.preset.strokeWidth * (scaleDpi / 30)
+              : 0;
+
           if (hasLetterAssets) {
             tokens.forEach((c) => {
               if (c === ' ') {
@@ -1806,7 +2211,8 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 const img = url ? getLoadedImage(url) : null;
                 let w = hPx * getDefaultLetterRatio(c);
                 if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
-                  w = effectiveCharH * (img.naturalWidth / img.naturalHeight);
+                  const crop = url ? getAssetInkCropBox(url, img) : null;
+                  w = effectiveCharH * (crop ? crop.aspectRatio : img.naturalWidth / img.naturalHeight);
                 } else {
                   const cached = url ? getCachedAssetAspectRatio(url) : null;
                   if (cached) w = effectiveCharH * cached;
@@ -1816,51 +2222,55 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             });
           } else {
             calcTokens = it.customerName.toUpperCase().split('');
-            const measCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
-            const mCtx = measCanvas?.getContext('2d');
-            const fontSize = hPx * 0.95;
-            if (mCtx) {
-              mCtx.font = `700 ${fontSize}px "${it.preset?.fontFamily || 'Oswald'}", "Bebas Neue", "Oswald", sans-serif`;
-              mCtx.textAlign = 'center';
-              mCtx.textBaseline = 'middle';
-            }
+            const fontName = it.preset?.fontFamily || 'Oswald';
+            const fallbackFonts = '"Oswald", "Bebas Neue", "Anton", sans-serif';
+            const capCal = measureCalibratedFontInkMetrics({
+              text: 'H',
+              fontWeight: '700',
+              fontFamily: fontName,
+              fallbackFonts,
+              targetHeightPx: hPx,
+              letterGapPx: 0,
+              strokeWidthPx: rawStrokePx,
+              heightCalibrationText: 'H',
+            });
             calcTokens.forEach((ch) => {
               if (ch === ' ') {
-                const spW = fontSize * 0.28;
+                const spW = hPx * 0.28;
                 charWidthsPx.push(spW);
-                glyphExtentsPx.push({ leftPx: spW / 2, rightPx: spW / 2, topPx: fontSize * 0.48, bottomPx: fontSize * 0.48 });
+                glyphExtentsPx.push({ leftPx: spW / 2, rightPx: spW / 2, topPx: hPx * 0.5, bottomPx: hPx * 0.5 });
                 return;
               }
-              if (mCtx) {
-                const m = mCtx.measureText(ch);
-                const advW = m.width || fontSize * 0.5;
-                const leftPx = Math.max(advW / 2, m.actualBoundingBoxLeft || advW / 2);
-                const rightPx = Math.max(advW / 2, m.actualBoundingBoxRight || advW / 2);
-                const topPx = Math.max(fontSize * 0.5, m.actualBoundingBoxAscent || fontSize * 0.5);
-                const bottomPx = Math.max(fontSize * 0.5, m.actualBoundingBoxDescent || fontSize * 0.5);
-                charWidthsPx.push(Math.max(advW, leftPx + rightPx));
-                glyphExtentsPx.push({ leftPx, rightPx, topPx, bottomPx });
-              } else {
-                const w = fontSize * getDefaultLetterRatio(ch);
-                charWidthsPx.push(w);
-                glyphExtentsPx.push({ leftPx: w / 2, rightPx: w / 2, topPx: fontSize * 0.5, bottomPx: fontSize * 0.5 });
-              }
+              const gInk = scanTextInkAtFontSize({
+                text: ch,
+                fontWeight: '700',
+                fontFamily: fontName,
+                fallbackFonts,
+                fontSizePx: capCal.calibratedFontSizePx,
+                letterGapPx: 0,
+                strokeWidthPx: rawStrokePx,
+              });
+              charWidthsPx.push(gInk.widthPx);
+              glyphExtentsPx.push({
+                leftPx: gInk.widthPx / 2,
+                rightPx: gInk.widthPx / 2,
+                topPx: gInk.heightPx / 2,
+                bottomPx: gInk.heightPx / 2,
+                inkCenterOffsetX: gInk.centerOffsetX,
+                inkCenterOffsetY: gInk.centerOffsetY,
+              });
             });
           }
 
-          const rawStrokePx =
-            !hasLetterAssets && typeof it.preset?.strokeWidth === 'number' && it.preset.strokeWidth > 0
-              ? it.preset.strokeWidth * (scaleDpi / 30)
-              : 0;
           const layout = computeCurvedTextLayout({
             tokens: calcTokens,
             charWidthsPx,
             glyphExtentsPx: glyphExtentsPx.length > 0 ? glyphExtentsPx : undefined,
             letterGapPx,
-            glyphHeightPx: hasLetterAssets ? hPx : hPx * 0.95,
+            glyphHeightPx: hPx,
             arcDegrees: arcDeg,
             strokeWidthPx: rawStrokePx,
-            padPx: 0.04 * scaleDpi,
+            padPx: 0.02 * scaleDpi,
           });
 
           const boxWIn = layout.boxWidthPx / scaleDpi;
@@ -2099,30 +2509,119 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     setModificationLogs(result.modificationLogs || []);
   };
 
-  // Single or Batch Rotation Handler
+  // Dynamic Roll Width Handler (23" standard vs 39" wide)
+  const handleRollWidthChange = (newWidth: number) => {
+    const updatedSettings = { ...layoutSettings, rollWidthInches: newWidth };
+    setLayoutSettings(updatedSettings);
+    if (orders.length > 0) {
+      const result = generateAutoNestingLayout(orders, updatedSettings);
+      applyCanvasItemsWithHistory(result.items);
+      setMetrics(result.metrics);
+      setModificationLogs(result.modificationLogs || []);
+    }
+  };
+
+  // Single or Group Rigid-Body Rotation Handlers
   const handleRotateSelectedBy = (angleDelta: number) => {
     if (selectedItemIds.length === 0) return;
+    rotationSliderSessionRef.current = null;
+    const selectedSet = new Set(selectedItemIds);
+    const currentSelected = canvasItemsRef.current.filter((it) => selectedSet.has(it.id));
+    if (currentSelected.length === 0) return;
+
+    const gBox = getGroupBoundingBox(currentSelected);
+    if (!gBox) return;
+
+    const baseAngle = inferSelectionRotation(currentSelected, groupRotationAngle);
+    setGroupRotationAngle(normalizeAngleDeg(baseAngle + angleDelta));
+
     applyCanvasItemsWithHistory((prev) =>
-      prev.map((it) => {
-        if (selectedItemIds.includes(it.id)) {
-          const newRot = ( (it.rotation || 0) + angleDelta + 360 ) % 360;
-          return { ...it, rotation: newRot };
-        }
-        return it;
-      })
+      computeGroupRotatedItems(prev, selectedSet, angleDelta, gBox.cx, gBox.cy)
     );
   };
 
   const handleSetSelectedRotation = (exactAngle: number) => {
     if (selectedItemIds.length === 0) return;
+    rotationSliderSessionRef.current = null;
+    const normalizedTarget = normalizeAngleDeg(exactAngle);
+    const selectedSet = new Set(selectedItemIds);
+    const currentSelected = canvasItemsRef.current.filter((it) => selectedSet.has(it.id));
+    if (currentSelected.length === 0) return;
+
+    const baseAngle = inferSelectionRotation(currentSelected, groupRotationAngle);
+    const deltaDeg = normalizedTarget - baseAngle;
+    setGroupRotationAngle(normalizedTarget);
+    if (Math.abs(deltaDeg) < 0.01) return;
+
+    const gBox = getGroupBoundingBox(currentSelected);
+    if (!gBox) return;
+
     applyCanvasItemsWithHistory((prev) =>
-      prev.map((it) => {
-        if (selectedItemIds.includes(it.id)) {
-          return { ...it, rotation: exactAngle };
-        }
-        return it;
-      })
+      computeGroupRotatedItems(prev, selectedSet, deltaDeg, gBox.cx, gBox.cy)
     );
+  };
+
+  const handleRotationSliderStart = () => {
+    if (rotationSliderSessionRef.current || selectedItemIds.length === 0) return;
+    const selectedSet = new Set(selectedItemIds);
+    const currentSelected = canvasItemsRef.current.filter((it) => selectedSet.has(it.id));
+    if (currentSelected.length === 0) return;
+    const gBox = getGroupBoundingBox(currentSelected);
+    if (!gBox) return;
+
+    const initialItems = new Map<string, RotationItemSnapshot>();
+    currentSelected.forEach((it) => {
+      initialItems.set(it.id, {
+        x: it.x,
+        y: it.y,
+        width: it.width,
+        height: it.height,
+        rotation: it.rotation || 0,
+      });
+    });
+
+    rotationSliderSessionRef.current = {
+      baseAngle: inferSelectionRotation(currentSelected, groupRotationAngle),
+      groupCx: gBox.cx,
+      groupCy: gBox.cy,
+      initialItems,
+      startSnapshot: canvasItemsRef.current,
+    };
+  };
+
+  const handleRotationSliderChange = (rawTargetAngle: number) => {
+    if (selectedItemIds.length === 0) return;
+    const clampedTarget = Math.max(0, Math.min(360, Math.round(rawTargetAngle) || 0));
+    const session = rotationSliderSessionRef.current;
+
+    if (!session) {
+      handleSetSelectedRotation(clampedTarget);
+      return;
+    }
+
+    const deltaDeg = clampedTarget - session.baseAngle;
+    const selectedSet = new Set(selectedItemIds);
+    const next = computeGroupRotatedItems(
+      session.startSnapshot,
+      selectedSet,
+      deltaDeg,
+      session.groupCx,
+      session.groupCy,
+      session.initialItems
+    );
+    canvasItemsRef.current = next;
+    setCanvasItems(next);
+    setGroupRotationAngle(clampedTarget);
+  };
+
+  const handleRotationSliderCommit = () => {
+    const session = rotationSliderSessionRef.current;
+    if (!session) return;
+    rotationSliderSessionRef.current = null;
+    setGroupRotationAngle((prev) => normalizeAngleDeg(prev));
+    if (JSON.stringify(session.startSnapshot) !== JSON.stringify(canvasItemsRef.current)) {
+      recordHistoryState(canvasItemsRef.current);
+    }
   };
 
   const handleDeleteSelected = () => {
@@ -2179,60 +2678,246 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     setSelectedItemIds([chestItem.id]);
   };
 
-  // Adobe Alignment Tools
+  // Adobe Illustrator-style Alignment Tools (visible rotated bounds, grouped units move intact, Selection or Sheet)
   const handleAlignSelected = (type: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom') => {
-    if (selectedItemIds.length < 2) return;
-    const selected = canvasItems.filter((i) => selectedItemIds.includes(i.id));
+    const liveItems = canvasItemsRef.current;
+    const selectedSet = new Set(selectedItemIds);
+    const currentSelected = liveItems.filter((i) => selectedSet.has(i.id));
+    if (currentSelected.length === 0) return;
 
-    if (type === 'left') {
-      const minX = Math.min(...selected.map((i) => i.x));
-      applyCanvasItemsWithHistory((prev) =>
-        prev.map((i) => (selectedItemIds.includes(i.id) ? { ...i, x: minX } : i))
-      );
-    } else if (type === 'center') {
-      const avgCx =
-        selected.reduce((acc, i) => acc + (i.x + i.width / 2), 0) / selected.length;
-      applyCanvasItemsWithHistory((prev) =>
-        prev.map((i) =>
-          selectedItemIds.includes(i.id)
-            ? { ...i, x: parseFloat((avgCx - i.width / 2).toFixed(2)) }
-            : i
-        )
-      );
-    } else if (type === 'right') {
-      const maxX = Math.max(...selected.map((i) => i.x + i.width));
-      applyCanvasItemsWithHistory((prev) =>
-        prev.map((i) =>
-          selectedItemIds.includes(i.id)
-            ? { ...i, x: parseFloat((maxX - i.width).toFixed(2)) }
-            : i
-        )
-      );
-    } else if (type === 'top') {
-      const minY = Math.min(...selected.map((i) => i.y));
-      applyCanvasItemsWithHistory((prev) =>
-        prev.map((i) => (selectedItemIds.includes(i.id) ? { ...i, y: minY } : i))
-      );
-    } else if (type === 'middle') {
-      const avgCy =
-        selected.reduce((acc, i) => acc + (i.y + i.height / 2), 0) / selected.length;
-      applyCanvasItemsWithHistory((prev) =>
-        prev.map((i) =>
-          selectedItemIds.includes(i.id)
-            ? { ...i, y: parseFloat((avgCy - i.height / 2).toFixed(2)) }
-            : i
-        )
-      );
-    } else if (type === 'bottom') {
-      const maxY = Math.max(...selected.map((i) => i.y + i.height));
-      applyCanvasItemsWithHistory((prev) =>
-        prev.map((i) =>
-          selectedItemIds.includes(i.id)
-            ? { ...i, y: parseFloat((maxY - i.height).toFixed(2)) }
-            : i
-        )
-      );
+    const effectiveTarget: 'selection' | 'sheet' =
+      currentSelected.length === 1 ? 'sheet' : alignTargetMode;
+
+    // Group split parts (ungrouped letters / split digits) so grouped names & numbers move as one unit
+    const unitMap = new Map<string, CanvasItem[]>();
+    currentSelected.forEach((it) => {
+      let key = `item:${it.id}`;
+      if (it.isSplitNamePart) {
+        key = `split-name:${it.orderId}:${it.parentName || ''}`;
+      } else if (it.isSplitDigit) {
+        key = `split-num:${it.orderId}:${it.isChestNumber ? 'chest' : 'back'}`;
+      }
+      const existing = unitMap.get(key);
+      if (existing) {
+        existing.push(it);
+      } else {
+        unitMap.set(key, [it]);
+      }
+    });
+
+    let units = Array.from(unitMap.values());
+    if (effectiveTarget === 'selection' && units.length < 2) {
+      if (currentSelected.length >= 2) {
+        // User selected only split parts of a single word/number to align those parts to each other
+        units = currentSelected.map((it) => [it]);
+      } else {
+        return;
+      }
     }
+
+    const sheetHeight = metrics.totalRollLengthInches || 24.0;
+    const selBox = getGroupBoundingBox(currentSelected);
+    if (!selBox) return;
+
+    const targetLeft = effectiveTarget === 'sheet' ? 0 : selBox.x;
+    const targetCx = effectiveTarget === 'sheet' ? rollWidthInches / 2 : selBox.cx;
+    const targetRight = effectiveTarget === 'sheet' ? rollWidthInches : selBox.x + selBox.width;
+    const targetTop = effectiveTarget === 'sheet' ? 0 : selBox.y;
+    const targetCy = effectiveTarget === 'sheet' ? sheetHeight / 2 : selBox.cy;
+    const targetBottom = effectiveTarget === 'sheet' ? sheetHeight : selBox.y + selBox.height;
+
+    const deltaMap = new Map<string, { dx: number; dy: number }>();
+    let anyMoved = false;
+
+    units.forEach((unitItems) => {
+      const uBox = getGroupBoundingBox(unitItems);
+      if (!uBox) return;
+
+      let dx = 0;
+      let dy = 0;
+      if (type === 'left') {
+        dx = targetLeft - uBox.x;
+      } else if (type === 'center') {
+        dx = targetCx - uBox.cx;
+      } else if (type === 'right') {
+        dx = targetRight - (uBox.x + uBox.width);
+      } else if (type === 'top') {
+        dy = targetTop - uBox.y;
+      } else if (type === 'middle') {
+        dy = targetCy - uBox.cy;
+      } else if (type === 'bottom') {
+        dy = targetBottom - (uBox.y + uBox.height);
+      }
+
+      if (Math.abs(dx) >= 0.005 || Math.abs(dy) >= 0.005) {
+        anyMoved = true;
+      }
+      unitItems.forEach((it) => {
+        deltaMap.set(it.id, { dx, dy });
+      });
+    });
+
+    if (!anyMoved) return;
+
+    applyCanvasItemsWithHistory((prev) =>
+      prev.map((it) => {
+        const delta = deltaMap.get(it.id);
+        if (!delta) return it;
+        return {
+          ...it,
+          x: parseFloat((it.x + delta.dx).toFixed(2)),
+          y: parseFloat((it.y + delta.dy).toFixed(2)),
+        };
+      })
+    );
+  };
+
+  const renderAlignPalette = () => {
+    const canAlignSelection = selectedItemIds.length >= 2;
+    const effectiveMode: 'selection' | 'sheet' = canAlignSelection ? alignTargetMode : 'sheet';
+
+    const alignButtons: {
+      id: 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
+      label: string;
+      icon: React.ReactNode;
+    }[] = [
+      {
+        id: 'left',
+        label: 'Align Left',
+        icon: (
+          <svg viewBox="0 0 18 18" className="w-[18px] h-[18px]" fill="none" aria-hidden="true">
+            <line x1="2.5" y1="2" x2="2.5" y2="16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <rect x="4.5" y="3.8" width="6.5" height="4.2" rx="0.6" fill="currentColor" />
+            <rect x="4.5" y="10" width="11" height="4.2" rx="0.6" fill="currentColor" />
+          </svg>
+        ),
+      },
+      {
+        id: 'center',
+        label: 'Align Horizontal Center',
+        icon: (
+          <svg viewBox="0 0 18 18" className="w-[18px] h-[18px]" fill="none" aria-hidden="true">
+            <line x1="9" y1="1.5" x2="9" y2="16.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <rect x="5.5" y="3.8" width="7" height="4.2" rx="0.6" fill="currentColor" />
+            <rect x="3" y="10" width="12" height="4.2" rx="0.6" fill="currentColor" />
+          </svg>
+        ),
+      },
+      {
+        id: 'right',
+        label: 'Align Right',
+        icon: (
+          <svg viewBox="0 0 18 18" className="w-[18px] h-[18px]" fill="none" aria-hidden="true">
+            <line x1="15.5" y1="2" x2="15.5" y2="16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <rect x="7" y="3.8" width="6.5" height="4.2" rx="0.6" fill="currentColor" />
+            <rect x="2.5" y="10" width="11" height="4.2" rx="0.6" fill="currentColor" />
+          </svg>
+        ),
+      },
+      {
+        id: 'top',
+        label: 'Align Top',
+        icon: (
+          <svg viewBox="0 0 18 18" className="w-[18px] h-[18px]" fill="none" aria-hidden="true">
+            <line x1="2" y1="2.5" x2="16" y2="2.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <rect x="3.8" y="4.5" width="4.2" height="11" rx="0.6" fill="currentColor" />
+            <rect x="10" y="4.5" width="4.2" height="6.5" rx="0.6" fill="currentColor" />
+          </svg>
+        ),
+      },
+      {
+        id: 'middle',
+        label: 'Align Vertical Center',
+        icon: (
+          <svg viewBox="0 0 18 18" className="w-[18px] h-[18px]" fill="none" aria-hidden="true">
+            <line x1="1.5" y1="9" x2="16.5" y2="9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <rect x="3.8" y="3" width="4.2" height="12" rx="0.6" fill="currentColor" />
+            <rect x="10" y="5.5" width="4.2" height="7" rx="0.6" fill="currentColor" />
+          </svg>
+        ),
+      },
+      {
+        id: 'bottom',
+        label: 'Align Bottom',
+        icon: (
+          <svg viewBox="0 0 18 18" className="w-[18px] h-[18px]" fill="none" aria-hidden="true">
+            <line x1="2" y1="15.5" x2="16" y2="15.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <rect x="3.8" y="2.5" width="4.2" height="11" rx="0.6" fill="currentColor" />
+            <rect x="10" y="7" width="4.2" height="6.5" rx="0.6" fill="currentColor" />
+          </svg>
+        ),
+      },
+    ];
+
+    return (
+      <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] uppercase font-bold truncate font-mono">
+            {hoveredAlignLabel ? (
+              <span className="text-cyan-400">{hoveredAlignLabel}</span>
+            ) : (
+              <span className="text-zinc-400">Align Objects:</span>
+            )}
+          </span>
+
+          {/* Illustrator-style Align To Mode Selector */}
+          <div className="flex items-center bg-zinc-900 p-0.5 rounded border border-zinc-800 shrink-0 font-mono">
+            <button
+              type="button"
+              disabled={!canAlignSelection}
+              onClick={() => setAlignTargetMode('selection')}
+              title={
+                canAlignSelection
+                  ? 'Align selected objects to each other'
+                  : 'Select 2 or more objects to align to selection'
+              }
+              className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase transition-colors ${
+                !canAlignSelection
+                  ? 'text-zinc-600 cursor-not-allowed'
+                  : effectiveMode === 'selection'
+                  ? 'bg-cyan-500 text-zinc-950 shadow'
+                  : 'text-zinc-400 hover:text-white cursor-pointer'
+              }`}
+            >
+              Selection
+            </button>
+            <button
+              type="button"
+              onClick={() => setAlignTargetMode('sheet')}
+              title={`Align object(s) to the ${rollWidthInches}" Print Sheet bounds`}
+              className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase transition-colors cursor-pointer ${
+                effectiveMode === 'sheet'
+                  ? 'bg-red-600 text-white shadow'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              Sheet
+            </button>
+          </div>
+        </div>
+
+        <div
+          className="grid grid-cols-6 gap-1"
+          onMouseLeave={() => setHoveredAlignLabel(null)}
+        >
+          {alignButtons.map((btn) => (
+            <button
+              key={btn.id}
+              type="button"
+              onClick={() => handleAlignSelected(btn.id)}
+              onMouseEnter={() => setHoveredAlignLabel(btn.label)}
+              onFocus={() => setHoveredAlignLabel(btn.label)}
+              onBlur={() => setHoveredAlignLabel(null)}
+              className="p-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-cyan-500/50 rounded flex items-center justify-center text-zinc-300 hover:text-white active:scale-95 transition-all cursor-pointer"
+              title={`${btn.label} (${effectiveMode === 'sheet' ? 'Align to Sheet' : 'Align to Selection'})`}
+              aria-label={btn.label}
+            >
+              {btn.icon}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
   };
 
   // Distribution Tools
@@ -2386,174 +3071,888 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
   const selectedItems = canvasItems.filter((i) => selectedItemIds.includes(i.id));
   const singleSelectedItem = selectedItems.length === 1 ? selectedItems[0] : null;
+  const selectedIdsSignature = selectedItemIds.join(',');
+
+  useEffect(() => {
+    rotationSliderSessionRef.current = null;
+    const currentSelected = canvasItemsRef.current.filter((i) => selectedItemIds.includes(i.id));
+    setGroupRotationAngle(inferSelectionRotation(currentSelected, 0));
+  }, [selectedIdsSignature]);
+
+  const currentSelectionRotation = rotationSliderSessionRef.current
+    ? groupRotationAngle
+    : inferSelectionRotation(selectedItems, groupRotationAngle);
+
+  // Keep inline text edit box synchronized with currently selected single item
+  useEffect(() => {
+    if (!singleSelectedItem) {
+      setInlineEditText('');
+      return;
+    }
+    setInlineEditText(
+      singleSelectedItem.itemType === 'name'
+        ? singleSelectedItem.customerName || ''
+        : singleSelectedItem.number || ''
+    );
+  }, [
+    singleSelectedItem?.id,
+    singleSelectedItem?.itemType,
+    singleSelectedItem?.customerName,
+    singleSelectedItem?.number,
+  ]);
+
+  // Direct Canvas Text Edit + Bulk Orders Sync
+  const handleCommitInlineTextEdit = (rawNextValue?: string) => {
+    const selectedId = singleSelectedItem?.id;
+    const liveItem = selectedId
+      ? canvasItemsRef.current.find((it) => it.id === selectedId) || singleSelectedItem
+      : null;
+    if (!liveItem) return;
+    const isName = liveItem.itemType === 'name';
+    const currentValue = isName ? liveItem.customerName || '' : liveItem.number || '';
+    const candidate = (rawNextValue ?? inlineEditText).trim().toUpperCase();
+    const cleaned = isName ? candidate : candidate.replace(/\s+/g, '');
+
+    if (!cleaned) {
+      setInlineEditText(currentValue);
+      return;
+    }
+    if (cleaned === currentValue) {
+      setInlineEditText(currentValue);
+      return;
+    }
+
+    const activePreset = liveItem.preset;
+    const isCurved = isName && isPresetCurved(activePreset);
+    const preservedCapH = isName
+      ? liveItem.letterCapHeightInches ||
+        (isCurved
+          ? Math.min(liveItem.height * 0.72, activePreset?.defaultNameHeightInches || 2.2)
+          : liveItem.height)
+      : liveItem.height;
+
+    const oldTight = calculateTightTextDimensions(
+      currentValue,
+      isName ? 'name' : 'number',
+      activePreset,
+      preservedCapH
+    );
+    const newTight = calculateTightTextDimensions(
+      cleaned,
+      isName ? 'name' : 'number',
+      activePreset,
+      preservedCapH
+    );
+
+    const widthScaleRatio =
+      oldTight.widthInches > 0.25
+        ? Math.max(0.6, Math.min(1.8, liveItem.width / oldTight.widthInches))
+        : 1.0;
+
+    const newWidth = parseFloat(Math.max(0.3, newTight.widthInches * widthScaleRatio).toFixed(2));
+    const newHeight = isName
+      ? newTight.heightInches
+      : parseFloat(liveItem.height.toFixed(2));
+
+    // Keep item inside 39" active sheet right edge if it grew longer while inside the sheet
+    let adjustedX = liveItem.x;
+    if (
+      liveItem.x >= 0 &&
+      liveItem.x <= rollWidthInches &&
+      liveItem.x + newWidth > rollWidthInches &&
+      newWidth <= rollWidthInches
+    ) {
+      adjustedX = parseFloat(Math.max(0, rollWidthInches - newWidth).toFixed(2));
+    }
+
+    // Sync Bulk Orders (parsedOrders + rawText) for whole names and back numbers
+    const canSyncOrder =
+      (isName && !liveItem.isSplitNamePart) ||
+      (!isName && !liveItem.isSplitDigit && !liveItem.isChestNumber);
+
+    let updatedOrderId = liveItem.orderId;
+
+    if (canSyncOrder && setOrders) {
+      const targetOrder = orders.find((o) => o.id === liveItem.orderId);
+      if (targetOrder) {
+        const lineMatch = targetOrder.id.match(/^order-(\d+)-(\d+)-(.*)$/);
+        const parsedLineIdx = lineMatch ? parseInt(lineMatch[1], 10) : -1;
+        const siblingsForLine =
+          parsedLineIdx >= 0
+            ? orders.filter((o) => o.id.startsWith(`order-${parsedLineIdx}-`))
+            : [];
+
+        const newOrderName = isName ? cleaned : targetOrder.customerName;
+        const newOrderNum = isName ? targetOrder.number : cleaned;
+
+        if (siblingsForLine.length > 1 && typeof rawText === 'string' && setRawText && parsedLineIdx >= 0) {
+          // Multi-quantity line: split 1 unit off with the edited text so sibling orders stay intact
+          const lines = rawText.split('\n');
+          if (typeof lines[parsedLineIdx] === 'string') {
+            const lineParts = lines[parsedLineIdx].split(/([,;\t]+)/);
+            if (lineParts.length >= 9) {
+              lineParts[8] = ` ${siblingsForLine.length - 1}`;
+              lines[parsedLineIdx] = lineParts.join('');
+            }
+          }
+          const newLineIdx = lines.length;
+          const sizeSuffix =
+            targetOrder.garmentSize && targetOrder.garmentSize !== 'Adult'
+              ? `, ${targetOrder.garmentSize}`
+              : '';
+          const appendedLine = `${targetOrder.designCode}, ${newOrderName}, ${newOrderNum}${sizeSuffix}`;
+          lines.push(appendedLine);
+          setRawText(lines.join('\n'));
+
+          updatedOrderId = `order-${newLineIdx}-0-${Date.now()}`;
+          const updatedDecrementedLine = lines[parsedLineIdx]?.trim() || targetOrder.rawLine;
+
+          setOrders((prev) =>
+            prev.map((ord) => {
+              if (ord.id === targetOrder.id) {
+                return {
+                  ...ord,
+                  id: updatedOrderId,
+                  rawLine: appendedLine,
+                  customerName: newOrderName,
+                  number: newOrderNum,
+                  nameWidthInches: isName ? newWidth : ord.nameWidthInches,
+                  nameHeightInches: isName ? newHeight : ord.nameHeightInches,
+                  numberWidthInches: !isName ? newWidth : ord.numberWidthInches,
+                  numberHeightInches: !isName ? newHeight : ord.numberHeightInches,
+                };
+              }
+              if (ord.id.startsWith(`order-${parsedLineIdx}-`)) {
+                return { ...ord, rawLine: updatedDecrementedLine };
+              }
+              return ord;
+            })
+          );
+        } else {
+          // Single-quantity order line: update rawText line in place + OrderItem
+          let nextRawLine = targetOrder.rawLine;
+          if (typeof rawText === 'string' && setRawText) {
+            const lines = rawText.split('\n');
+            let targetLineIdx =
+              parsedLineIdx >= 0 && lines[parsedLineIdx]?.trim() === targetOrder.rawLine
+                ? parsedLineIdx
+                : lines.findIndex((l) => l.trim() === targetOrder.rawLine);
+
+            if (targetLineIdx >= 0) {
+              const parts = lines[targetLineIdx].split(/([,;\t]+)/);
+              if (isName && parts.length >= 3) {
+                const lead = parts[2].match(/^\s*/)?.[0] ?? ' ';
+                parts[2] = `${lead}${cleaned}`;
+                lines[targetLineIdx] = parts.join('');
+              } else if (!isName) {
+                if (parts.length >= 5) {
+                  const lead = parts[4].match(/^\s*/)?.[0] ?? ' ';
+                  parts[4] = `${lead}${cleaned}`;
+                  lines[targetLineIdx] = parts.join('');
+                } else {
+                  lines[targetLineIdx] = `${lines[targetLineIdx].trimEnd()}, ${cleaned}`;
+                }
+              }
+              nextRawLine = lines[targetLineIdx].trim();
+              setRawText(lines.join('\n'));
+            }
+          }
+
+          setOrders((prev) =>
+            prev.map((ord) =>
+              ord.id === targetOrder.id
+                ? {
+                    ...ord,
+                    rawLine: nextRawLine,
+                    customerName: newOrderName,
+                    number: newOrderNum,
+                    nameWidthInches: isName ? newWidth : ord.nameWidthInches,
+                    nameHeightInches: isName ? newHeight : ord.nameHeightInches,
+                    numberWidthInches: !isName ? newWidth : ord.numberWidthInches,
+                    numberHeightInches: !isName ? newHeight : ord.numberHeightInches,
+                  }
+                : ord
+            )
+          );
+        }
+      }
+    }
+
+    // Update CanvasItem(s) cleanly with Undo history
+    applyCanvasItemsWithHistory((prev) =>
+      prev.map((it) => {
+        if (it.id === liveItem.id) {
+          if (isName) {
+            return {
+              ...it,
+              orderId: updatedOrderId,
+              customerName: cleaned,
+              x: adjustedX,
+              width: newWidth,
+              height: newHeight,
+              letterCapHeightInches: parseFloat(preservedCapH.toFixed(2)),
+            };
+          }
+          return {
+            ...it,
+            orderId: updatedOrderId,
+            number: cleaned,
+            parentNumber: it.isChestNumber ? cleaned : it.parentNumber,
+            customerName:
+              it.isChestNumber && it.customerName
+                ? it.customerName.replace(/\(Front #[^)]*\)/, `(Front #${cleaned})`)
+                : it.customerName,
+            x: adjustedX,
+            width: newWidth,
+            height: newHeight,
+          };
+        }
+        // Keep sibling items on the same order metadata-synced (e.g. number's customerName or orderId)
+        if (canSyncOrder && it.orderId === liveItem.orderId) {
+          return {
+            ...it,
+            orderId: updatedOrderId,
+            ...(isName && it.itemType === 'number' && !it.isChestNumber && !it.isSplitDigit
+              ? { customerName: cleaned }
+              : {}),
+            ...(!isName && it.itemType === 'name' && !it.isSplitNamePart
+              ? { number: cleaned }
+              : {}),
+          };
+        }
+        return it;
+      })
+    );
+
+    setInlineEditText(cleaned);
+  };
+
+  // Resolve available presets from prop or existing orders/items
+  const availablePresets: DesignPreset[] =
+    presets.length > 0
+      ? presets
+      : Array.from(
+          new Map(
+            [
+              ...canvasItems.map((c) => c.preset).filter(Boolean),
+              ...orders.map((o) => o.matchedPreset).filter(Boolean),
+            ].map((p: DesignPreset) => [p.code.toUpperCase(), p])
+          ).values()
+        );
+
+  const openAddModal = () => {
+    const preferredPresetCode =
+      singleSelectedItem?.designCode ||
+      availablePresets[0]?.code ||
+      '';
+    const matched = availablePresets.find(
+      (p) => p.code.toUpperCase() === preferredPresetCode.toUpperCase()
+    );
+    setAddPresetCode(matched?.code || availablePresets[0]?.code || '');
+    setAddNameText('');
+    setAddNumberText('');
+    setAddGarmentSize('Adult');
+    setAddChestNumber(Boolean(matched?.hasSmallChestNumber));
+    setAddFormError('');
+    setIsAddModalOpen(true);
+  };
+
+  const handleAddNewCanvasItem = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const chosenPreset =
+      availablePresets.find((p) => p.code === addPresetCode) ||
+      availablePresets[0];
+
+    if (!chosenPreset) {
+      setAddFormError('Please create at least one Design Preset first.');
+      return;
+    }
+
+    const cleanName = addMode !== 'number' ? addNameText.trim().toUpperCase() : '';
+    const cleanNum = addMode !== 'name' ? addNumberText.trim().toUpperCase().replace(/\s+/g, '') : '';
+
+    if (addMode === 'name' && !cleanName) {
+      setAddFormError('Please enter a name to add.');
+      return;
+    }
+    if (addMode === 'number' && !cleanNum) {
+      setAddFormError('Please enter a number to add.');
+      return;
+    }
+    if (addMode === 'both' && !cleanName && !cleanNum) {
+      setAddFormError('Please enter a name or number to add.');
+      return;
+    }
+
+    let scale = 1.0;
+    if (addGarmentSize === 'Youth') scale = 0.8;
+    else if (addGarmentSize === 'Infant') scale = 0.65;
+
+    const cutGap = Math.max(0.05, layoutSettings.marginInches || 0.2);
+    const ts = Date.now();
+    let baseZ = Math.max(...canvasItems.map((i) => i.zIndex || 0), 0) + 1;
+
+    // Append matching line to Bulk Orders (rawText + orders) so future edits sync cleanly
+    let orderId = `order-manual-${ts}`;
+    if (typeof rawText === 'string' && setRawText && setOrders) {
+      const existingLines = rawText.trim().length > 0 ? rawText.split('\n') : [];
+      const newLineIdx = existingLines.length;
+      const sizeSuffix = addGarmentSize !== 'Adult' ? `, ${addGarmentSize}` : '';
+      const appendedLine = `${chosenPreset.code}, ${cleanName}, ${cleanNum}${sizeSuffix}`;
+      setRawText([...existingLines, appendedLine].join('\n'));
+      orderId = `order-${newLineIdx}-0-${ts}`;
+
+      const nameCapH = (chosenPreset.defaultNameHeightInches || 2.2) * scale;
+      const numH = (chosenPreset.defaultNumberHeightInches || 9.5) * scale;
+      const nameDims = cleanName
+        ? calculateTightTextDimensions(cleanName, 'name', chosenPreset, nameCapH)
+        : { widthInches: 0, heightInches: 0 };
+      const numDims = cleanNum
+        ? calculateTightTextDimensions(cleanNum, 'number', chosenPreset, numH)
+        : { widthInches: 0, heightInches: 0 };
+
+      const newOrder: OrderItem = {
+        id: orderId,
+        rawLine: appendedLine,
+        designCode: chosenPreset.code,
+        matchedPreset: chosenPreset,
+        customerName: cleanName,
+        number: cleanNum,
+        garmentSize: addGarmentSize,
+        quantity: 1,
+        nameWidthInches: nameDims.widthInches,
+        nameHeightInches: nameDims.heightInches,
+        numberWidthInches: numDims.widthInches,
+        numberHeightInches: numDims.heightInches,
+        hasSmallChestNumber: addChestNumber && Boolean(cleanNum),
+        smallChestNumberHeightInches: chosenPreset.smallChestNumberHeightInches || 3.0,
+        status: 'matched',
+      };
+      setOrders((prev) => [...prev, newOrder]);
+    }
+
+    const simulatedExisting = [...canvasItems];
+    const addedItems: CanvasItem[] = [];
+
+    if (cleanName) {
+      const nameCapH = (chosenPreset.defaultNameHeightInches || 2.2) * scale;
+      const tightName = calculateTightTextDimensions(cleanName, 'name', chosenPreset, nameCapH);
+      const rot = tightName.widthInches > rollWidthInches - cutGap * 2 ? 90 : 0;
+      const pos = findOpenSpotOnSheet(
+        simulatedExisting,
+        tightName.widthInches,
+        tightName.heightInches,
+        rot,
+        rollWidthInches,
+        cutGap
+      );
+      const nameItem: CanvasItem = {
+        id: `${orderId}-name-${ts}`,
+        orderId,
+        itemType: 'name',
+        customerName: cleanName,
+        number: cleanNum,
+        designCode: chosenPreset.code,
+        preset: chosenPreset,
+        x: pos.x,
+        y: pos.y,
+        width: tightName.widthInches,
+        height: tightName.heightInches,
+        letterCapHeightInches: parseFloat(nameCapH.toFixed(2)),
+        rotation: rot,
+        zIndex: baseZ++,
+        locked: false,
+        garmentSize: addGarmentSize,
+      };
+      addedItems.push(nameItem);
+      simulatedExisting.push(nameItem);
+    }
+
+    if (cleanNum) {
+      const numH = (chosenPreset.defaultNumberHeightInches || 9.5) * scale;
+      const tightNum = calculateTightTextDimensions(cleanNum, 'number', chosenPreset, numH);
+      const pos = findOpenSpotOnSheet(
+        simulatedExisting,
+        tightNum.widthInches,
+        tightNum.heightInches,
+        0,
+        rollWidthInches,
+        cutGap
+      );
+      const numItem: CanvasItem = {
+        id: `${orderId}-num-${ts}`,
+        orderId,
+        itemType: 'number',
+        customerName: cleanName || `Number ${cleanNum}`,
+        number: cleanNum,
+        designCode: chosenPreset.code,
+        preset: chosenPreset,
+        x: pos.x,
+        y: pos.y,
+        width: tightNum.widthInches,
+        height: tightNum.heightInches,
+        rotation: 0,
+        zIndex: baseZ++,
+        locked: false,
+        garmentSize: addGarmentSize,
+      };
+      addedItems.push(numItem);
+      simulatedExisting.push(numItem);
+
+      if (addChestNumber) {
+        const chestH = (chosenPreset.smallChestNumberHeightInches || 3.0) * scale;
+        const tightChest = calculateTightTextDimensions(cleanNum, 'number', chosenPreset, chestH);
+        const chestPos = findOpenSpotOnSheet(
+          simulatedExisting,
+          tightChest.widthInches,
+          tightChest.heightInches,
+          0,
+          rollWidthInches,
+          cutGap
+        );
+        const chestItem: CanvasItem = {
+          id: `${orderId}-chest-${ts}`,
+          orderId,
+          itemType: 'number',
+          customerName: cleanName ? `${cleanName} (Front #${cleanNum})` : `Front #${cleanNum}`,
+          number: cleanNum,
+          designCode: chosenPreset.code,
+          preset: chosenPreset,
+          x: chestPos.x,
+          y: chestPos.y,
+          width: tightChest.widthInches,
+          height: tightChest.heightInches,
+          rotation: 0,
+          zIndex: baseZ++,
+          locked: false,
+          garmentSize: addGarmentSize,
+          isChestNumber: true,
+          parentNumber: cleanNum,
+        };
+        addedItems.push(chestItem);
+        simulatedExisting.push(chestItem);
+      }
+    }
+
+    if (addedItems.length > 0) {
+      applyCanvasItemsWithHistory((prev) => [...prev, ...addedItems]);
+      setSelectedItemIds(addedItems.map((i) => i.id));
+      setIsAddModalOpen(false);
+      setAddFormError('');
+
+      // Scroll viewport gently toward the first placed item
+      const firstY = addedItems[0].y;
+      requestAnimationFrame(() => {
+        const wrapper = scrollWrapperRef.current;
+        if (wrapper && wrapper.scrollHeight > wrapper.clientHeight + 20) {
+          wrapper.scrollTo({
+            top: Math.max(0, (firstY + PASTEBOARD_MARGIN_Y) * pixelsPerInch - 60),
+            behavior: 'smooth',
+          });
+        }
+      });
+    }
+  };
 
   return (
-    <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 py-3 lg:py-6 overflow-x-clip">
-      {/* Top Toolbar */}
-      <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-3 sm:p-4 mb-4 lg:mb-6 shadow-xl flex flex-wrap items-center justify-between gap-3 lg:gap-4">
-        {/* Roll Settings */}
-        <div className="flex flex-wrap items-center gap-2 lg:gap-4 max-w-full">
-          <div className="flex items-center space-x-2 text-xs font-mono text-red-400 bg-red-600/10 px-2.5 lg:px-3 py-1.5 rounded border border-red-500/30 font-bold uppercase">
-            <Ruler className="w-4 h-4 shrink-0" />
-            <span>Width: <strong>39 Inches</strong></span>
-          </div>
+    <div
+      className={
+        isFullScreen
+          ? 'fixed inset-0 z-50 bg-zinc-950 flex flex-col p-1.5 sm:p-2 gap-1.5 overflow-hidden'
+          : 'w-full max-w-none mx-auto px-2 sm:px-3 lg:px-4 py-2 overflow-x-clip'
+      }
+    >
+      {/* Compact Top Toolbar (Normal & Full-Screen Essential Controls) */}
+      {isFullScreen ? (
+        <div className="bg-zinc-900 rounded-lg border border-zinc-800 px-2.5 py-1.5 shadow-xl flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center space-x-1 bg-zinc-950 p-0.5 rounded border border-zinc-800 font-mono text-[11px]">
+              <Ruler className="w-3.5 h-3.5 text-red-400 shrink-0 ml-1" />
+              <button
+                type="button"
+                onClick={() => handleRollWidthChange(23.0)}
+                className={`px-2 py-0.5 rounded font-bold uppercase transition-all ${
+                  rollWidthInches === 23.0
+                    ? 'bg-red-600 text-white shadow'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+                title="23-inch Standard DTF Roll (60cm)"
+              >
+                23"
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRollWidthChange(39.0)}
+                className={`px-2 py-0.5 rounded font-bold uppercase transition-all ${
+                  rollWidthInches === 39.0
+                    ? 'bg-red-600 text-white shadow'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+                title="39-inch Wide DTF Roll (100cm)"
+              >
+                39"
+              </button>
+            </div>
 
-          <div className="flex items-center space-x-2">
-            <span className="text-xs text-zinc-400 font-mono uppercase">Cut Gap:</span>
-            <select
-              value={layoutSettings.marginInches}
-              onChange={(e) => {
-                const margin = parseFloat(e.target.value);
-                const updatedSettings = { ...layoutSettings, marginInches: margin };
-                setLayoutSettings(updatedSettings);
-                if (orders.length > 0) {
-                  const result = generateAutoNestingLayout(orders, updatedSettings);
-                  setCanvasItems(result.items);
-                  setMetrics(result.metrics);
-                  setModificationLogs(result.modificationLogs || []);
-                }
-              }}
-              className="bg-zinc-950 text-white text-xs px-2 py-1.5 rounded border border-zinc-800 focus:outline-none font-mono max-w-[165px] sm:max-w-none"
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={historyIndex <= 0}
+              className={`px-2 py-1 rounded text-[11px] font-mono font-bold flex items-center space-x-1 border ${
+                historyIndex > 0
+                  ? 'bg-zinc-950 text-zinc-100 border-zinc-700 hover:bg-zinc-800'
+                  : 'bg-zinc-950 text-zinc-600 border-zinc-900 opacity-50 cursor-not-allowed'
+              }`}
+              title="Undo (Ctrl+Z)"
             >
-              <option value={0.05}>0.05" Tight (1.2mm)</option>
-              <option value={0.10}>0.10" Minimal (2.5mm)</option>
-              <option value={0.25}>0.25" Standard (6.3mm)</option>
-              <option value={0.35}>0.35" Wide (8.8mm)</option>
-            </select>
-          </div>
+              <Undo2 className="w-3.5 h-3.5 text-cyan-400" />
+              <span className="hidden sm:inline">Undo</span>
+            </button>
 
-          <div className="flex items-center space-x-2">
-            <span className="text-xs text-zinc-400 font-mono uppercase">Sequence:</span>
-            <select
-              value={layoutSettings.packingMode}
-              onChange={(e) => {
-                const mode = e.target.value as any;
-                const updatedSettings = { ...layoutSettings, packingMode: mode };
-                setLayoutSettings(updatedSettings);
-                if (orders.length > 0) {
-                  const result = generateAutoNestingLayout(orders, updatedSettings);
-                  setCanvasItems(result.items);
-                  setMetrics(result.metrics);
-                  setModificationLogs(result.modificationLogs || []);
-                }
-              }}
-              className="bg-zinc-950 text-white text-xs px-2 py-1.5 rounded border border-zinc-800 focus:outline-none font-mono max-w-[185px] sm:max-w-none"
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={historyIndex >= history.length - 1}
+              className={`px-2 py-1 rounded text-[11px] font-mono font-bold flex items-center space-x-1 border ${
+                historyIndex < history.length - 1
+                  ? 'bg-zinc-950 text-zinc-100 border-zinc-700 hover:bg-zinc-800'
+                  : 'bg-zinc-950 text-zinc-600 border-zinc-900 opacity-50 cursor-not-allowed'
+              }`}
+              title="Redo (Ctrl+Shift+Z)"
             >
-              <option value="row_by_row_structured">Row-by-Row Names then Numbers</option>
-              <option value="paired_order_rows">Paired Order Rows</option>
-              <option value="combo_blocks">Compact Shelf Nesting</option>
-            </select>
-          </div>
+              <Redo2 className="w-3.5 h-3.5 text-cyan-400" />
+              <span className="hidden sm:inline">Redo</span>
+            </button>
 
-          <button
-            onClick={() => setLayoutSettings({ ...layoutSettings, showCutLines: !layoutSettings.showCutLines })}
-            className={`flex items-center space-x-1.5 text-xs font-semibold uppercase tracking-wider px-3 py-1.5 rounded transition-all ${
-              layoutSettings.showCutLines
-                ? 'bg-red-600/20 text-red-400 border border-red-500/30'
-                : 'bg-zinc-950 text-zinc-400 border border-zinc-800'
-            }`}
-          >
-            <Scissors className="w-3.5 h-3.5" />
-            <span>Cut Lines</span>
-          </button>
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="flex items-center space-x-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold uppercase rounded transition-all cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add</span>
+            </button>
 
-          {/* Smart Digit Unbundling Strategy Selector */}
-          <div className="flex items-center space-x-2">
-            <span className="text-xs text-amber-400/90 font-mono uppercase flex items-center space-x-1">
-              <Split className="w-3.5 h-3.5" />
-              <span>Double Digits:</span>
+            <button
+              type="button"
+              onClick={() => setLayoutSettings({ ...layoutSettings, showCutLines: !layoutSettings.showCutLines })}
+              className={`flex items-center space-x-1 text-[11px] font-semibold uppercase px-2 py-1 rounded border transition-all ${
+                layoutSettings.showCutLines
+                  ? 'bg-red-600/20 text-red-400 border-red-500/30'
+                  : 'bg-zinc-950 text-zinc-400 border-zinc-800'
+              }`}
+            >
+              <Scissors className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Cut Lines</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRePack}
+              className="flex items-center space-x-1 px-2.5 py-1 bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold uppercase rounded transition-all"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Re-Nest</span>
+            </button>
+
+            <span className="hidden xl:inline-flex items-center gap-1.5 text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-1 rounded border border-zinc-800">
+              <span>Ctrl+Scroll: Zoom</span>
+              <span>•</span>
+              <span>Space+Drag: Pan</span>
             </span>
-            <select
-              value={layoutSettings.digitNestingMode || (layoutSettings.splitDigitsForNesting ? 'smart_unbundle' : 'smart_unbundle')}
-              onChange={(e) => {
-                const mode = e.target.value as DigitNestingMode;
-                const updatedSettings: LayoutSettings = {
-                  ...layoutSettings,
-                  digitNestingMode: mode,
-                  splitDigitsForNesting: mode !== 'intact',
-                };
-                setLayoutSettings(updatedSettings);
-                if (orders.length > 0) {
-                  const result = generateAutoNestingLayout(orders, updatedSettings);
-                  setCanvasItems(result.items);
-                  setMetrics(result.metrics);
-                  setModificationLogs(result.modificationLogs || []);
-                }
-              }}
-              className="bg-zinc-950 text-amber-300 text-xs px-2.5 py-1.5 rounded border border-amber-500/40 focus:outline-none font-mono font-bold"
-              title="Select how double-digit numbers are unbundled and nested to fill empty DTF gap pockets"
-            >
-              <option value="smart_unbundle">⚡ Smart Gap Fill (Recommended)</option>
-              <option value="split_all">🗂️ Split All (Max Density)</option>
-              <option value="intact">🔒 Keep Intact (No Split)</option>
-            </select>
           </div>
 
-          {/* Modification Tracker Tab Launcher */}
-          <button
-            onClick={() => setActiveSideTab('tracker')}
-            className={`flex items-center space-x-1.5 text-xs font-semibold uppercase tracking-wider px-3 py-1.5 rounded transition-all ${
-              activeSideTab === 'tracker'
-                ? 'bg-amber-500 text-zinc-950 font-bold shadow-md shadow-amber-500/20'
-                : 'bg-zinc-950 text-zinc-300 border border-zinc-800 hover:border-amber-500/50 hover:text-amber-300'
-            }`}
-            title="Open the Modification Tracker Log Panel"
-          >
-            <Split className="w-3.5 h-3.5" />
-            <span>Modification Log</span>
-            {modificationLogs.length > 0 && (
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-extrabold ${
-                activeSideTab === 'tracker' ? 'bg-zinc-950 text-amber-400' : 'bg-amber-500/30 text-amber-300 border border-amber-500/40'
-              }`}>
-                {modificationLogs.length}
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {/* Zoom Controls */}
+            <div className="flex items-center space-x-1 bg-zinc-950 px-1 py-0.5 rounded border border-zinc-800">
+              <button
+                type="button"
+                onClick={() => applyZoomAtViewportPoint(zoomRef.current - 0.15)}
+                className="p-1 text-zinc-400 hover:text-white rounded hover:bg-zinc-800"
+                title="Zoom Out"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-[11px] font-mono text-zinc-200 px-1 min-w-[38px] text-center">
+                {Math.round(zoom * 100)}%
               </span>
-            )}
-          </button>
-        </div>
+              <button
+                type="button"
+                onClick={() => applyZoomAtViewportPoint(zoomRef.current + 0.15)}
+                className="p-1 text-zinc-400 hover:text-white rounded hover:bg-zinc-800"
+                title="Zoom In"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={fitSheetToScreen}
+                className="flex items-center space-x-1 px-2 py-1 text-[10px] font-mono font-bold uppercase text-cyan-300 hover:text-white bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded"
+                title="Fit to screen (Ctrl+0)"
+              >
+                <Maximize2 className="w-3 h-3" />
+                <span>Fit to Screen</span>
+              </button>
+            </div>
 
-        {/* Auto Re-Nest Sheet Action */}
-        <div className="flex items-center space-x-3">
-          <button
-            onClick={handleRePack}
-            className="flex items-center space-x-2 px-4 py-1.5 bg-red-600 hover:bg-red-500 text-white text-xs font-bold uppercase tracking-wider rounded shadow-lg shadow-red-900/20 transition-all"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Auto Re-Nest Sheet</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => setIsRightPanelOpen((v) => !v)}
+              className={`flex items-center space-x-1 px-2.5 py-1 rounded text-[11px] font-mono font-bold uppercase border transition-all ${
+                isRightPanelOpen
+                  ? 'bg-zinc-800 text-white border-zinc-600'
+                  : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-cyan-500/40'
+              }`}
+              title={isRightPanelOpen ? 'Hide Inspector Panel' : 'Show Inspector Panel'}
+            >
+              {isRightPanelOpen ? <PanelRightClose className="w-3.5 h-3.5 text-cyan-400" /> : <PanelRightOpen className="w-3.5 h-3.5 text-cyan-400" />}
+              <span>{isRightPanelOpen ? 'Hide Panel' : 'Show Panel'}</span>
+            </button>
 
-        {/* Zoom Controls */}
-        <div className="flex items-center space-x-2 bg-zinc-950 p-1 rounded border border-zinc-800">
-          <button
-            onClick={() => setZoom((z) => Math.max(0.2, parseFloat((z - 0.1).toFixed(2))))}
-            className="p-1.5 text-zinc-400 hover:text-white rounded hover:bg-zinc-800"
-            title="Zoom Out"
-          >
-            <ZoomOut className="w-4 h-4" />
-          </button>
-          <span className="text-xs font-mono text-zinc-300 px-2">{Math.round(zoom * 100)}%</span>
-          <button
-            onClick={() => setZoom((z) => Math.min(2.0, parseFloat((z + 0.1).toFixed(2))))}
-            className="p-1.5 text-zinc-400 hover:text-white rounded hover:bg-zinc-800"
-            title="Zoom In"
-          >
-            <ZoomIn className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => {
-              if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-                fitSheetForMobile();
-              } else {
-                setZoom(0.65);
-              }
-            }}
-            className="p-1.5 text-zinc-400 hover:text-white rounded hover:bg-zinc-800"
-            title="Fit Screen"
-          >
-            <Maximize2 className="w-4 h-4" />
-          </button>
+            <button
+              type="button"
+              onClick={() => setIsFullScreen(false)}
+              className="flex items-center space-x-1 px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-zinc-950 text-[11px] font-extrabold uppercase rounded transition-all"
+              title="Exit Full Screen (Esc)"
+            >
+              <Minimize2 className="w-3.5 h-3.5" />
+              <span>Exit Full Screen</span>
+            </button>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="bg-zinc-900 rounded-xl border border-zinc-800 px-2.5 py-1.5 mb-2 shadow-xl flex flex-wrap items-center justify-between gap-1.5">
+          {/* Compact Roll & Nesting Controls */}
+          <div className="flex flex-wrap items-center gap-1.5 max-w-full">
+            {/* Roll Width Selector (23" standard vs 39" wide) */}
+            <div className="flex items-center space-x-1 bg-zinc-950 p-0.5 rounded border border-zinc-800 font-mono text-[11px]">
+              <Ruler className="w-3.5 h-3.5 text-red-400 shrink-0 ml-1.5" />
+              <span className="text-[10px] text-zinc-400 uppercase mr-0.5 hidden xs:inline">Roll:</span>
+              <button
+                type="button"
+                onClick={() => handleRollWidthChange(23.0)}
+                className={`px-2.5 py-1 rounded font-bold uppercase transition-all ${
+                  rollWidthInches === 23.0
+                    ? 'bg-red-600 text-white shadow'
+                    : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
+                }`}
+                title="23-inch Standard DTF Film Roll (60cm)"
+              >
+                23" (Standard)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleRollWidthChange(39.0)}
+                className={`px-2.5 py-1 rounded font-bold uppercase transition-all ${
+                  rollWidthInches === 39.0
+                    ? 'bg-red-600 text-white shadow'
+                    : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
+                }`}
+                title="39-inch Wide DTF Film Roll (100cm)"
+              >
+                39" (Wide)
+              </button>
+              {rollWidthInches !== 23.0 && rollWidthInches !== 39.0 && (
+                <span className="text-red-400 font-bold px-1.5 py-0.5 bg-red-600/20 rounded border border-red-500/30">
+                  {rollWidthInches}"
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center space-x-1">
+              <span className="text-[10px] text-zinc-400 font-mono uppercase">Gap:</span>
+              <select
+                value={layoutSettings.marginInches}
+                onChange={(e) => {
+                  const margin = parseFloat(e.target.value);
+                  const updatedSettings = { ...layoutSettings, marginInches: margin };
+                  setLayoutSettings(updatedSettings);
+                  if (orders.length > 0) {
+                    const result = generateAutoNestingLayout(orders, updatedSettings);
+                    setCanvasItems(result.items);
+                    setMetrics(result.metrics);
+                    setModificationLogs(result.modificationLogs || []);
+                  }
+                }}
+                className="bg-zinc-950 text-white text-[11px] px-1.5 py-1 rounded border border-zinc-800 focus:outline-none font-mono max-w-[140px] sm:max-w-none"
+              >
+                <option value={0.05}>0.05" Tight</option>
+                <option value={0.10}>0.10" Minimal</option>
+                <option value={0.25}>0.25" Standard</option>
+                <option value={0.35}>0.35" Wide</option>
+              </select>
+            </div>
+
+            <div className="flex items-center space-x-1">
+              <span className="text-[10px] text-zinc-400 font-mono uppercase hidden xl:inline">Seq:</span>
+              <select
+                value={layoutSettings.packingMode}
+                onChange={(e) => {
+                  const mode = e.target.value as any;
+                  const updatedSettings = { ...layoutSettings, packingMode: mode };
+                  setLayoutSettings(updatedSettings);
+                  if (orders.length > 0) {
+                    const result = generateAutoNestingLayout(orders, updatedSettings);
+                    setCanvasItems(result.items);
+                    setMetrics(result.metrics);
+                    setModificationLogs(result.modificationLogs || []);
+                  }
+                }}
+                className="bg-zinc-950 text-white text-[11px] px-1.5 py-1 rounded border border-zinc-800 focus:outline-none font-mono max-w-[165px] sm:max-w-none"
+              >
+                <option value="row_by_row_structured">Row-by-Row Names+Nums</option>
+                <option value="paired_order_rows">Paired Order Rows</option>
+                <option value="combo_blocks">Compact Shelf Nesting</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setLayoutSettings({ ...layoutSettings, showCutLines: !layoutSettings.showCutLines })}
+              className={`flex items-center space-x-1 text-[11px] font-semibold uppercase tracking-wider px-2 py-1 rounded transition-all ${
+                layoutSettings.showCutLines
+                  ? 'bg-red-600/20 text-red-400 border border-red-500/30'
+                  : 'bg-zinc-950 text-zinc-400 border border-zinc-800'
+              }`}
+            >
+              <Scissors className="w-3 h-3" />
+              <span>Cut Lines</span>
+            </button>
+
+            <div className="flex items-center space-x-1">
+              <Split className="w-3 h-3 text-amber-400/90 hidden sm:inline" />
+              <select
+                value={layoutSettings.digitNestingMode || (layoutSettings.splitDigitsForNesting ? 'smart_unbundle' : 'smart_unbundle')}
+                onChange={(e) => {
+                  const mode = e.target.value as DigitNestingMode;
+                  const updatedSettings: LayoutSettings = {
+                    ...layoutSettings,
+                    digitNestingMode: mode,
+                    splitDigitsForNesting: mode !== 'intact',
+                  };
+                  setLayoutSettings(updatedSettings);
+                  if (orders.length > 0) {
+                    const result = generateAutoNestingLayout(orders, updatedSettings);
+                    setCanvasItems(result.items);
+                    setMetrics(result.metrics);
+                    setModificationLogs(result.modificationLogs || []);
+                  }
+                }}
+                className="bg-zinc-950 text-amber-300 text-[11px] px-1.5 py-1 rounded border border-amber-500/40 focus:outline-none font-mono font-bold"
+                title="Select how double-digit numbers are unbundled and nested to fill empty DTF gap pockets"
+              >
+                <option value="smart_unbundle">⚡ Smart Gap Fill</option>
+                <option value="split_all">🗂️ Split All</option>
+                <option value="intact">🔒 Keep Intact</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsRightPanelOpen(true);
+                setActiveSideTab('tracker');
+              }}
+              className={`flex items-center space-x-1 text-[11px] font-semibold uppercase tracking-wider px-2 py-1 rounded transition-all ${
+                activeSideTab === 'tracker' && isRightPanelOpen
+                  ? 'bg-amber-500 text-zinc-950 font-bold shadow-md shadow-amber-500/20'
+                  : 'bg-zinc-950 text-zinc-300 border border-zinc-800 hover:border-amber-500/50 hover:text-amber-300'
+              }`}
+              title="Open the Modification Tracker Log Panel"
+            >
+              <Split className="w-3 h-3" />
+              <span>Log</span>
+              {modificationLogs.length > 0 && (
+                <span className={`text-[9px] px-1 rounded-full font-mono font-extrabold ${
+                  activeSideTab === 'tracker' && isRightPanelOpen ? 'bg-zinc-950 text-amber-400' : 'bg-amber-500/30 text-amber-300 border border-amber-500/40'
+                }`}>
+                  {modificationLogs.length}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Compact Right Actions + Zoom + Panel + Full Screen */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="flex items-center space-x-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold uppercase tracking-wider rounded shadow transition-all cursor-pointer"
+              title="Add a new name or number directly onto the sheet without disturbing existing items"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRePack}
+              className="flex items-center space-x-1 px-2.5 py-1 bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold uppercase tracking-wider rounded shadow transition-all"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Re-Nest</span>
+            </button>
+
+            {/* Zoom Controls */}
+            <div className="flex items-center space-x-1 bg-zinc-950 px-1 py-0.5 rounded border border-zinc-800">
+              <button
+                type="button"
+                onClick={() => applyZoomAtViewportPoint(zoomRef.current - 0.15)}
+                className="p-1 text-zinc-400 hover:text-white rounded hover:bg-zinc-800"
+                title="Zoom Out (Ctrl+Scroll)"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-[11px] font-mono text-zinc-300 px-1 min-w-[38px] text-center">
+                {Math.round(zoom * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => applyZoomAtViewportPoint(zoomRef.current + 0.15)}
+                className="p-1 text-zinc-400 hover:text-white rounded hover:bg-zinc-800"
+                title="Zoom In (Ctrl+Scroll)"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={fitSheetToScreen}
+                className="flex items-center space-x-1 px-1.5 py-0.5 text-[10px] font-mono font-bold uppercase text-cyan-300 hover:text-white bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded"
+                title="Fit to screen (Ctrl+0)"
+              >
+                <Maximize2 className="w-3 h-3" />
+                <span className="hidden sm:inline">Fit</span>
+              </button>
+            </div>
+
+            {/* Hide / Show Right Inspector Panel */}
+            <button
+              type="button"
+              onClick={() => setIsRightPanelOpen((v) => !v)}
+              className={`hidden lg:flex items-center space-x-1 px-2 py-1 rounded text-[11px] font-mono font-bold uppercase border transition-all ${
+                isRightPanelOpen
+                  ? 'bg-zinc-800 text-white border-zinc-600'
+                  : 'bg-zinc-950 text-cyan-300 border-cyan-500/40 hover:bg-zinc-800'
+              }`}
+              title={isRightPanelOpen ? 'Hide right Inspector panel' : 'Show right Inspector panel'}
+            >
+              {isRightPanelOpen ? <PanelRightClose className="w-3.5 h-3.5 text-cyan-400" /> : <PanelRightOpen className="w-3.5 h-3.5 text-cyan-400" />}
+              <span>{isRightPanelOpen ? 'Hide Panel' : 'Inspector'}</span>
+            </button>
+
+            {/* Full Screen Mode */}
+            <button
+              type="button"
+              onClick={() => setIsFullScreen(true)}
+              className="flex items-center space-x-1 px-2 py-1 bg-zinc-950 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 hover:border-cyan-500/50 rounded text-[11px] font-mono font-bold uppercase transition-all"
+              title="Enter Full Screen canvas mode"
+            >
+              <Expand className="w-3.5 h-3.5 text-cyan-400" />
+              <span className="hidden sm:inline">Full Screen</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Mobile-Only Canva Touch Controls Bar (hidden on Desktop >= 1024px) */}
       <div className="lg:hidden mb-3 bg-zinc-900/95 border border-zinc-800 rounded-xl p-2.5 shadow-lg space-y-2">
@@ -2613,7 +4012,16 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
               onClick={fitSheetForMobile}
               className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold uppercase bg-zinc-950 text-zinc-300 border border-zinc-800"
             >
-              Fit 39"
+              Fit {rollWidthInches}"
+            </button>
+
+            <button
+              type="button"
+              onClick={openAddModal}
+              className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold uppercase bg-emerald-600 text-white shadow"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add</span>
             </button>
           </div>
         </div>
@@ -2625,20 +4033,90 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
         </p>
       </div>
 
-      {/* Main Grid: Interactive Canvas + Item Inspector Side Panel */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start relative">
+      {/* Main Workspace: Full-Width Canvas + Narrow Collapsible Inspector Panel */}
+      <div
+        className={
+          isFullScreen
+            ? 'flex-1 min-h-0 flex flex-col lg:flex-row gap-2 overflow-hidden relative'
+            : 'flex flex-col lg:flex-row gap-3 items-stretch relative'
+        }
+      >
         {/* Canvas Area */}
-        <div className="lg:col-span-8 bg-zinc-900 p-1.5 sm:p-3 lg:p-6 rounded-xl border border-zinc-800 shadow-2xl flex flex-col items-stretch lg:items-center min-w-0">
+        <div
+          className={`flex-1 min-w-0 bg-zinc-900 p-1.5 sm:p-2 rounded-xl border border-zinc-800 shadow-2xl flex flex-col items-stretch ${
+            isFullScreen ? 'min-h-0 overflow-hidden' : ''
+          }`}
+        >
+          {/* Desktop Quick Inline Text Editor Bar (appears immediately when a single Name or Number is clicked on the canvas) */}
+          {singleSelectedItem && (
+            <div className="hidden lg:flex w-full mb-1.5 bg-zinc-950 border border-cyan-500/40 rounded-lg px-2.5 py-1.5 items-center justify-between gap-3 shadow-lg shrink-0">
+              <div className="flex items-center gap-2 shrink-0 font-mono text-[11px]">
+                <Type className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="text-zinc-400 uppercase font-bold">
+                  Edit {singleSelectedItem.itemType === 'name' ? 'Name' : 'Number'}:
+                </span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-red-400 font-bold">
+                  {singleSelectedItem.designCode}
+                </span>
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleCommitInlineTextEdit();
+                }}
+                className="flex items-center gap-2 flex-1 max-w-md"
+              >
+                <input
+                  ref={inlineQuickInputRef}
+                  type="text"
+                  value={inlineEditText}
+                  onChange={(e) => setInlineEditText(e.target.value.toUpperCase())}
+                  onBlur={() => {
+                    if (skipNextBlurCommitRef.current) {
+                      skipNextBlurCommitRef.current = false;
+                      return;
+                    }
+                    handleCommitInlineTextEdit();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      skipNextBlurCommitRef.current = true;
+                      setInlineEditText(
+                        singleSelectedItem.itemType === 'name'
+                          ? singleSelectedItem.customerName || ''
+                          : singleSelectedItem.number || ''
+                      );
+                      (e.target as HTMLInputElement).blur();
+                    }
+                  }}
+                  placeholder={singleSelectedItem.itemType === 'name' ? 'Type corrected name...' : 'Type number...'}
+                  className="flex-1 bg-zinc-900 text-white font-mono font-bold text-xs px-2.5 py-1 rounded border border-zinc-700 focus:border-cyan-400 focus:outline-none uppercase"
+                />
+                <button
+                  type="submit"
+                  className="px-2.5 py-1 bg-cyan-500 hover:bg-cyan-400 text-zinc-950 font-mono font-extrabold text-[11px] uppercase rounded flex items-center space-x-1 transition-colors cursor-pointer shrink-0"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>Apply</span>
+                </button>
+              </form>
+            </div>
+          )}
           {/* Mobile Row: Canvas Viewport + Dedicated Right-Side Vertical Scroll Bar */}
-          <div className="flex w-full items-stretch gap-1.5 lg:block">
+          <div className={`flex w-full items-stretch gap-1.5 lg:block ${isFullScreen ? 'flex-1 min-h-0 flex flex-col' : ''}`}>
             <div
               ref={scrollWrapperRef}
               onScroll={syncMobileScrollMetrics}
-              className="flex-1 min-w-0 max-lg:h-[64vh] max-lg:min-h-[380px] max-lg:max-h-[640px] overflow-auto lg:overflow-x-auto lg:h-auto flex flex-col items-start lg:items-center rounded-lg"
+              className={`flex-1 min-w-0 overflow-auto flex flex-col items-start rounded-lg ${
+                isFullScreen
+                  ? 'h-full min-h-0'
+                  : 'max-lg:h-[64vh] max-lg:min-h-[380px] max-lg:max-h-[640px] lg:h-[calc(100vh-146px)] lg:min-h-[460px]'
+              }`}
             >
               {/* Desktop Top Ruler Header with Pasteboard Bounds */}
               <div
-                className="hidden lg:flex bg-zinc-950 border border-zinc-800 mb-2 items-center justify-between text-[10px] font-mono text-zinc-500 px-3 py-1.5 rounded uppercase shadow-inner"
+                className="hidden lg:flex bg-zinc-950 border border-zinc-800 mb-1.5 items-center justify-between text-[10px] font-mono text-zinc-500 px-3 py-1 rounded uppercase shadow-inner mx-auto shrink-0"
                 style={{ width: `${canvasWidthPx}px` }}
               >
                 <span className="text-amber-500/80 font-bold flex items-center space-x-1">
@@ -2647,9 +4125,9 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 <span className="text-red-400 font-bold bg-red-600/10 px-2 py-0.5 rounded border border-red-500/30">
                   0.0" (LEFT SHEET EDGE)
                 </span>
-                <span className="text-zinc-300">19.5" (SHEET CENTER)</span>
+                <span className="text-zinc-300">{(rollWidthInches / 2).toFixed(1)}" (SHEET CENTER)</span>
                 <span className="text-red-400 font-bold bg-red-600/10 px-2 py-0.5 rounded border border-red-500/30">
-                  39.0" (RIGHT SHEET EDGE)
+                  {rollWidthInches.toFixed(1)}" (RIGHT SHEET EDGE)
                 </span>
                 <span className="text-amber-500/80 font-bold flex items-center space-x-1">
                   <span>EAST PASTEBOARD (+10") ►</span>
@@ -2658,19 +4136,19 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
               {/* Mobile Compact Top Ruler Header */}
               <div
-                className="flex lg:hidden bg-zinc-950 border border-zinc-800 mb-1 items-center justify-between text-[8px] font-mono text-zinc-500 px-2 py-1 rounded uppercase shrink-0"
+                className="flex lg:hidden bg-zinc-950 border border-zinc-800 mb-1 items-center justify-between text-[8px] font-mono text-zinc-500 px-2 py-1 rounded uppercase shrink-0 mx-auto"
                 style={{ width: `${canvasWidthPx}px` }}
               >
                 <span className="text-amber-500/70">◄ -10"</span>
                 <span className="text-red-400 font-bold">0" EDGE</span>
-                <span className="text-zinc-300 font-bold">39" PRINT SHEET</span>
-                <span className="text-red-400 font-bold">39" EDGE</span>
+                <span className="text-zinc-300 font-bold">{rollWidthInches}" PRINT SHEET</span>
+                <span className="text-red-400 font-bold">{rollWidthInches}" EDGE</span>
                 <span className="text-amber-500/70">+10" ►</span>
               </div>
 
               <div
                 ref={containerRef}
-                className="relative border-2 border-zinc-800 rounded overflow-hidden shadow-2xl bg-[#141418] shrink-0"
+                className="relative border-2 border-zinc-800 rounded overflow-hidden shadow-2xl bg-[#535353] shrink-0 mx-auto"
                 style={{ width: `${canvasWidthPx}px` }}
               >
                 <canvas
@@ -2679,8 +4157,15 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
                   onPointerCancel={handlePointerUp}
+                  onDoubleClick={() => {
+                    if (singleSelectedItem && inlineQuickInputRef.current) {
+                      inlineQuickInputRef.current.focus();
+                      inlineQuickInputRef.current.select();
+                    }
+                  }}
                   style={{
                     touchAction: touchMode === 'pan' ? 'pan-x pan-y' : 'none',
+                    cursor: isSpacePanning ? 'grabbing' : isSpacePressed ? 'grab' : undefined,
                   }}
                   className="block select-none"
                 />
@@ -2708,7 +4193,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                   onPointerCancel={handleVScrollPointerUp}
                   style={{ touchAction: 'none' }}
                   className="lg:hidden w-8 sm:w-9 shrink-0 bg-zinc-950 border border-zinc-800 rounded-xl relative select-none flex flex-col items-center py-1.5 shadow-inner"
-                  title="Drag up/down to scroll the 39-inch print roll"
+                  title={`Drag up/down to scroll the ${rollWidthInches}-inch print roll`}
                 >
                   <span className="text-[8px] font-mono text-zinc-500 pointer-events-none leading-none">
                     0"
@@ -2779,46 +4264,82 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
           {/* Mobile Quick-Action Bar when items are selected (hidden on Desktop) */}
           {selectedItemIds.length > 0 && (() => {
-            const currentMobileRot = ((Math.round(selectedItems[0]?.rotation || 0) % 360) + 360) % 360;
+            const currentMobileRot = currentSelectionRotation;
             return (
             <div className="lg:hidden sticky bottom-2 left-0 right-0 z-20 w-full mt-3 bg-zinc-950/95 backdrop-blur border border-cyan-500/40 rounded-xl p-2.5 shadow-2xl space-y-2">
-              <div className="flex items-center justify-between gap-2">
+              {/* Top Row inside Mobile Selection Panel: Undo, Redo, Rotate (+90°), Copy, Delete */}
+              <div className="grid grid-cols-5 gap-1">
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  disabled={historyIndex <= 0}
+                  className={`px-1 py-1.5 rounded-lg text-[10px] font-bold flex items-center justify-center space-x-1 border transition-all ${
+                    historyIndex > 0
+                      ? 'bg-zinc-900 text-zinc-100 border-zinc-700 active:scale-95'
+                      : 'bg-zinc-950 text-zinc-600 border-zinc-900 opacity-45 cursor-not-allowed'
+                  }`}
+                  title="Undo"
+                >
+                  <Undo2 className="w-3 h-3 text-cyan-400 shrink-0" />
+                  <span>Undo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRedo}
+                  disabled={historyIndex >= history.length - 1}
+                  className={`px-1 py-1.5 rounded-lg text-[10px] font-bold flex items-center justify-center space-x-1 border transition-all ${
+                    historyIndex < history.length - 1
+                      ? 'bg-zinc-900 text-zinc-100 border-zinc-700 active:scale-95'
+                      : 'bg-zinc-950 text-zinc-600 border-zinc-900 opacity-45 cursor-not-allowed'
+                  }`}
+                  title="Redo"
+                >
+                  <Redo2 className="w-3 h-3 text-cyan-400 shrink-0" />
+                  <span>Redo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRotateSelectedBy(90)}
+                  className="px-1 py-1.5 bg-zinc-900 text-zinc-200 border border-zinc-700 rounded-lg text-[10px] font-bold flex items-center justify-center space-x-1 active:scale-95"
+                  title="Rotate +90° step (0° → 90° → 180° → 270°)"
+                >
+                  <RotateCw className="w-3 h-3 text-cyan-400 shrink-0" />
+                  <span>+90°</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDuplicateSelected}
+                  className="px-1 py-1.5 bg-zinc-900 text-zinc-200 border border-zinc-700 rounded-lg text-[10px] font-bold flex items-center justify-center space-x-1 active:scale-95"
+                >
+                  <Copy className="w-3 h-3 text-emerald-400 shrink-0" />
+                  <span>Copy</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteSelected}
+                  className="px-1 py-1.5 bg-red-950/60 text-red-300 border border-red-500/40 rounded-lg text-[10px] font-bold flex items-center justify-center space-x-1 active:scale-95"
+                >
+                  <Trash2 className="w-3 h-3 shrink-0" />
+                  <span>Del</span>
+                </button>
+              </div>
+
+              {/* Second Row: Selection Count + Edit / Close */}
+              <div className="flex items-center justify-between gap-2 pt-1 border-t border-zinc-800/80">
                 <span className="text-[11px] font-mono font-bold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/30">
                   {selectedItemIds.length} SELECTED
                 </span>
-                <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                  <button
-                    type="button"
-                    onClick={() => handleRotateSelectedBy(90)}
-                    className="px-2 py-1.5 bg-zinc-900 text-zinc-200 border border-zinc-700 rounded-lg text-[11px] font-bold flex items-center space-x-1 active:scale-95"
-                    title="Rotate +90° step (0° → 90° → 180° → 270°)"
-                  >
-                    <RotateCw className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>+90°</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDuplicateSelected}
-                    className="px-2 py-1.5 bg-zinc-900 text-zinc-200 border border-zinc-700 rounded-lg text-[11px] font-bold flex items-center space-x-1 active:scale-95"
-                  >
-                    <Copy className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Copy</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDeleteSelected}
-                    className="px-2 py-1.5 bg-red-950/60 text-red-300 border border-red-500/40 rounded-lg text-[11px] font-bold flex items-center space-x-1 active:scale-95"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Del</span>
-                  </button>
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
+                      setIsRightPanelOpen(true);
                       setActiveSideTab('inspector');
-                      inspectorSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      requestAnimationFrame(() => {
+                        inspectorSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      });
                     }}
-                    className="px-2.5 py-1.5 bg-red-600 text-white rounded-lg text-[11px] font-bold uppercase"
+                    className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-[11px] font-bold uppercase"
                   >
                     Edit
                   </button>
@@ -2833,10 +4354,44 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 </div>
               </div>
 
-              {/* Mobile Quick Angle Controls (0° to 180°+ presets + touch slider) */}
+              {/* Direct Mobile Text Edit Input (when 1 item is selected) */}
+              {singleSelectedItem && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleCommitInlineTextEdit();
+                  }}
+                  className="flex items-center gap-1.5 pt-1 border-t border-zinc-800/80"
+                >
+                  <Type className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <input
+                    type="text"
+                    value={inlineEditText}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onChange={(e) => setInlineEditText(e.target.value.toUpperCase())}
+                    onBlur={() => {
+                      if (skipNextBlurCommitRef.current) {
+                        skipNextBlurCommitRef.current = false;
+                        return;
+                      }
+                      handleCommitInlineTextEdit();
+                    }}
+                    placeholder={singleSelectedItem.itemType === 'name' ? 'Edit name...' : 'Edit number...'}
+                    className="flex-1 min-w-0 bg-zinc-900 text-white font-mono font-bold text-xs px-2 py-1.5 rounded-lg border border-zinc-700 focus:border-cyan-400 focus:outline-none uppercase"
+                  />
+                  <button
+                    type="submit"
+                    className="px-2.5 py-1.5 bg-cyan-500 text-zinc-950 font-mono font-extrabold text-[11px] uppercase rounded-lg shrink-0 active:scale-95"
+                  >
+                    Apply
+                  </button>
+                </form>
+              )}
+
+              {/* Mobile Quick Angle Controls (0° to 360° presets + touch slider) */}
               <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-zinc-800/80">
                 <div className="flex items-center gap-1 shrink-0">
-                  <span className="text-[10px] font-mono text-zinc-400 font-bold mr-0.5">
+                  <span className="text-[10px] font-mono text-zinc-400 font-bold mr-0.5 min-w-[28px]">
                     {currentMobileRot}°
                   </span>
                   {[0, 90, 180].map((angle) => (
@@ -2845,7 +4400,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                       type="button"
                       onClick={() => handleSetSelectedRotation(angle)}
                       className={`px-2 py-1 rounded text-[10px] font-mono font-bold border transition-all active:scale-95 ${
-                        currentMobileRot === angle
+                        currentMobileRot % 360 === angle
                           ? 'bg-cyan-500 text-zinc-950 border-cyan-400 shadow'
                           : 'bg-zinc-900 text-zinc-300 border-zinc-700'
                       }`}
@@ -2860,9 +4415,22 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                   max={360}
                   step={1}
                   value={currentMobileRot}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onChange={(e) => handleSetSelectedRotation(parseInt(e.target.value, 10) || 0)}
-                  className="flex-1 min-w-[90px] accent-cyan-400 cursor-pointer"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    handleRotationSliderStart();
+                  }}
+                  onTouchStart={(e) => {
+                    e.stopPropagation();
+                    handleRotationSliderStart();
+                  }}
+                  onKeyDown={() => handleRotationSliderStart()}
+                  onChange={(e) => handleRotationSliderChange(parseInt(e.target.value, 10) || 0)}
+                  onPointerUp={handleRotationSliderCommit}
+                  onPointerCancel={handleRotationSliderCommit}
+                  onTouchEnd={handleRotationSliderCommit}
+                  onKeyUp={handleRotationSliderCommit}
+                  onBlur={handleRotationSliderCommit}
+                  className="flex-1 min-w-[90px] accent-cyan-400 cursor-pointer touch-none"
                   aria-label="Mobile Angle Rotation"
                 />
               </div>
@@ -2925,43 +4493,58 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             );
           })()}
 
-          <div className="hidden lg:block text-xs text-zinc-400 mt-3 font-mono space-y-1.5 bg-zinc-900/60 p-3 rounded-lg border border-zinc-800/80">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px]">
-              <span className="flex items-center space-x-1.5 text-zinc-300">
-                <kbd className="px-1.5 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-cyan-400 font-bold">Ctrl + Z</kbd>
-                <span>Undo</span>
-              </span>
-              <span className="flex items-center space-x-1.5 text-zinc-300">
-                <kbd className="px-1.5 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-cyan-400 font-bold">Ctrl + ⇧ + Z</kbd>
-                <span>Redo</span>
-              </span>
-              <span className="flex items-center space-x-1.5 text-zinc-300">
-                <kbd className="px-1.5 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-amber-400 font-bold">Shift + Drag</kbd>
-                <span>Lock straight horizontal/vertical axis</span>
-              </span>
-              <span className="flex items-center space-x-1.5 text-zinc-300">
-                <kbd className="px-1.5 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-amber-400 font-bold">↑ ↓ ← →</kbd>
-                <span>Nudge objects (0.10" or 0.50" with Shift)</span>
-              </span>
-              <span className="flex items-center space-x-1.5 text-zinc-300">
-                <kbd className="px-1.5 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-red-400 font-bold">Delete / Backspace</kbd>
-                <span>Remove selected</span>
-              </span>
+          {!isFullScreen && (
+            <div className="hidden lg:block text-xs text-zinc-400 mt-1.5 font-mono bg-zinc-900/60 px-2.5 py-1.5 rounded-lg border border-zinc-800/80">
+              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[10px]">
+                <span className="flex items-center space-x-1 text-zinc-300">
+                  <kbd className="px-1 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-cyan-400 font-bold">Ctrl/Alt + Scroll</kbd>
+                  <span>Cursor Zoom</span>
+                </span>
+                <span className="flex items-center space-x-1 text-zinc-300">
+                  <kbd className="px-1 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-cyan-400 font-bold">Space + Drag</kbd>
+                  <span>Pan</span>
+                </span>
+                <span className="flex items-center space-x-1 text-zinc-300">
+                  <kbd className="px-1 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-cyan-400 font-bold">Ctrl+0</kbd>
+                  <span>Fit</span>
+                </span>
+                <span className="flex items-center space-x-1 text-zinc-300">
+                  <kbd className="px-1 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-cyan-400 font-bold">Ctrl+Z / ⇧Z</kbd>
+                  <span>Undo/Redo</span>
+                </span>
+                <span className="flex items-center space-x-1 text-zinc-300">
+                  <kbd className="px-1 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-amber-400 font-bold">Shift+Drag</kbd>
+                  <span>Axis Lock</span>
+                </span>
+                <span className="flex items-center space-x-1 text-zinc-300">
+                  <kbd className="px-1 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-amber-400 font-bold">↑↓←→</kbd>
+                  <span>Nudge</span>
+                </span>
+                <span className="flex items-center space-x-1 text-zinc-300">
+                  <kbd className="px-1 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-red-400 font-bold">Del</kbd>
+                  <span>Delete</span>
+                </span>
+              </div>
             </div>
-            <p className="text-[11px] text-zinc-500 pt-1 border-t border-zinc-800/60 flex items-center space-x-1.5">
-              <BoxSelect className="w-3 h-3 text-red-400" />
-              <span>Independent Digits: Double digits (e.g., 22) are generated as separate objects side-by-side. Click any individual digit to move or rotate freely.</span>
-            </p>
-          </div>
+          )}
         </div>
 
-        {/* Selected Item Inspector Panel - Sticky synchronized alongside viewport scrolling */}
+        {/* Selected Item Inspector Panel - Narrow Collapsible Right Panel */}
+        {isRightPanelOpen && (
         <div
           ref={inspectorSectionRef}
-          className="lg:col-span-4 space-y-4 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto pr-1"
+          className={
+            isFullScreen
+              ? 'w-full lg:w-[300px] xl:w-[325px] shrink-0 space-y-3 max-lg:max-h-[42vh] lg:h-full overflow-y-auto pr-0.5'
+              : 'w-full lg:w-[300px] xl:w-[325px] shrink-0 space-y-3 lg:sticky lg:top-2 lg:self-start lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto pr-0.5'
+          }
         >
-          {/* Undo / Redo Controls above Inspector & Modification Log */}
-          <div className="grid grid-cols-2 gap-1.5 bg-zinc-950 p-1.5 rounded-xl border border-zinc-800 shadow-inner">
+          {/* Undo / Redo Controls above Inspector & Modification Log (hidden on mobile when selection panel already hosts them) */}
+          <div
+            className={`${
+              selectedItemIds.length > 0 ? 'hidden lg:grid' : 'grid'
+            } grid-cols-2 gap-1.5 bg-zinc-950 p-1.5 rounded-xl border border-zinc-800 shadow-inner`}
+          >
             <button
               type="button"
               onClick={handleUndo}
@@ -3067,19 +4650,28 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 <Sliders className="w-4 h-4 text-red-400" />
                 <span>Adobe Element Inspector</span>
               </span>
-              {selectedItemIds.length > 0 && (
+              {selectedItemIds.length > 0 ? (
                 <span className="text-[10px] font-mono px-2 py-0.5 bg-red-600/10 text-red-400 border border-red-500/30 rounded font-bold">
                   {selectedItemIds.length} SELECTED
                 </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={openAddModal}
+                  className="text-[10px] font-mono px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-bold uppercase flex items-center space-x-1 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>Add</span>
+                </button>
               )}
             </h3>
 
             {singleSelectedItem ? (
               /* Single Selection Controls */
               <div className="space-y-4">
-                <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800">
-                  <div className="flex items-center justify-between text-[10px] text-zinc-500 uppercase font-mono mb-1">
-                    <span>Text Content:</span>
+                <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-2">
+                  <div className="flex items-center justify-between text-[10px] text-zinc-500 uppercase font-mono">
+                    <span>Edit Text Content:</span>
                     {singleSelectedItem.isChestNumber && (
                       <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 rounded flex items-center space-x-1">
                         <Shirt className="w-2.5 h-2.5" />
@@ -3087,10 +4679,47 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="text-lg font-black text-white tracking-wide uppercase">
-                    {singleSelectedItem.itemType === 'name' ? singleSelectedItem.customerName : singleSelectedItem.number}
-                  </div>
-                  <div className="text-xs text-red-400 font-mono mt-1 flex items-center justify-between">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleCommitInlineTextEdit();
+                    }}
+                    className="flex items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={inlineEditText}
+                      onChange={(e) => setInlineEditText(e.target.value.toUpperCase())}
+                      onBlur={() => {
+                        if (skipNextBlurCommitRef.current) {
+                          skipNextBlurCommitRef.current = false;
+                          return;
+                        }
+                        handleCommitInlineTextEdit();
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.preventDefault();
+                          skipNextBlurCommitRef.current = true;
+                          setInlineEditText(
+                            singleSelectedItem.itemType === 'name'
+                              ? singleSelectedItem.customerName || ''
+                              : singleSelectedItem.number || ''
+                          );
+                          (e.target as HTMLInputElement).blur();
+                        }
+                      }}
+                      placeholder={singleSelectedItem.itemType === 'name' ? 'Name...' : 'Number...'}
+                      className="flex-1 min-w-0 bg-zinc-900 text-white text-sm font-black tracking-wide uppercase px-2.5 py-1.5 rounded border border-zinc-700 focus:border-cyan-400 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="px-2.5 py-1.5 bg-cyan-500 hover:bg-cyan-400 text-zinc-950 font-mono font-extrabold text-[11px] uppercase rounded transition-colors cursor-pointer shrink-0"
+                    >
+                      Save
+                    </button>
+                  </form>
+                  <div className="text-xs text-red-400 font-mono flex items-center justify-between">
                     <span>Design Code: {singleSelectedItem.designCode}</span>
                     {singleSelectedItem.isChestNumber && (
                       <span className="text-emerald-400 font-bold">Front Chest</span>
@@ -3102,7 +4731,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-2">
                   <div className="flex items-center justify-between text-xs font-mono">
                     <span className="text-zinc-400 uppercase text-[10px] font-bold">Free Angle Rotation:</span>
-                    <strong className="text-red-400">{singleSelectedItem.rotation || 0}°</strong>
+                    <strong className="text-red-400">{currentSelectionRotation}°</strong>
                   </div>
 
                   <input
@@ -3110,9 +4739,24 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     min="0"
                     max="360"
                     step="1"
-                    value={singleSelectedItem.rotation || 0}
-                    onChange={(e) => handleSetSelectedRotation(parseInt(e.target.value) || 0)}
+                    value={currentSelectionRotation}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      handleRotationSliderStart();
+                    }}
+                    onTouchStart={(e) => {
+                      e.stopPropagation();
+                      handleRotationSliderStart();
+                    }}
+                    onKeyDown={() => handleRotationSliderStart()}
+                    onChange={(e) => handleRotationSliderChange(parseInt(e.target.value, 10) || 0)}
+                    onPointerUp={handleRotationSliderCommit}
+                    onPointerCancel={handleRotationSliderCommit}
+                    onTouchEnd={handleRotationSliderCommit}
+                    onKeyUp={handleRotationSliderCommit}
+                    onBlur={handleRotationSliderCommit}
                     className="w-full accent-red-500 cursor-pointer"
+                    aria-label="Free Angle Rotation"
                   />
 
                   <div className="grid grid-cols-4 gap-1 pt-1">
@@ -3121,7 +4765,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                         key={angle}
                         onClick={() => handleSetSelectedRotation(angle)}
                         className={`py-1 text-[10px] font-mono font-bold rounded border ${
-                          singleSelectedItem.rotation === angle
+                          currentSelectionRotation % 360 === angle
                             ? 'bg-red-600 text-white border-red-500'
                             : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white'
                         }`}
@@ -3131,6 +4775,9 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     ))}
                   </div>
                 </div>
+
+                {/* Align to Sheet (Single Object Alignment) */}
+                {renderAlignPalette()}
 
                 {/* Name Ungroup Control (Straight & Curved Names) */}
                 {singleSelectedItem.itemType === 'name' &&
@@ -3245,9 +4892,11 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     <input
                       type="number"
                       step="0.1"
+                      min="0.1"
                       value={singleSelectedItem.width}
                       onChange={(e) => {
-                        const val = parseFloat(e.target.value) || 1;
+                        const val = parseFloat(e.target.value);
+                        if (!Number.isFinite(val) || val <= 0) return;
                         applyCanvasItemsWithHistory((prev) =>
                           prev.map((i) => (i.id === singleSelectedItem.id ? { ...i, width: val } : i))
                         );
@@ -3263,11 +4912,20 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     <input
                       type="number"
                       step="0.1"
+                      min="0.1"
                       value={singleSelectedItem.height}
                       onChange={(e) => {
-                        const val = parseFloat(e.target.value) || 1;
+                        const val = parseFloat(e.target.value);
+                        if (!Number.isFinite(val) || val <= 0) return;
                         applyCanvasItemsWithHistory((prev) =>
-                          prev.map((i) => (i.id === singleSelectedItem.id ? { ...i, height: val } : i))
+                          prev.map((i) => {
+                            if (i.id !== singleSelectedItem.id) return i;
+                            const updatedCapH =
+                              typeof i.letterCapHeightInches === 'number' && i.height > 0
+                                ? parseFloat(((i.letterCapHeightInches * val) / i.height).toFixed(2))
+                                : i.letterCapHeightInches;
+                            return { ...i, height: val, letterCapHeightInches: updatedCapH };
+                          })
                         );
                       }}
                       className="w-full bg-zinc-900 text-white px-2 py-1 rounded border border-zinc-800 focus:outline-none"
@@ -3278,56 +4936,8 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             ) : selectedItemIds.length > 1 ? (
               /* Multi Selection Batch Tools */
               <div className="space-y-4 font-mono text-xs">
-                {/* Adobe Alignment Palette */}
-                <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-2">
-                  <span className="text-zinc-400 text-[10px] uppercase font-bold block">
-                    Align Selected Elements:
-                  </span>
-                  <div className="grid grid-cols-6 gap-1">
-                    <button
-                      onClick={() => handleAlignSelected('left')}
-                      className="p-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded flex justify-center text-zinc-300 hover:text-white"
-                      title="Align Left Edges"
-                    >
-                      <AlignLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleAlignSelected('center')}
-                      className="p-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded flex justify-center text-zinc-300 hover:text-white"
-                      title="Align Horizontal Center"
-                    >
-                      <AlignCenter className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleAlignSelected('right')}
-                      className="p-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded flex justify-center text-zinc-300 hover:text-white"
-                      title="Align Right Edges"
-                    >
-                      <AlignRight className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleAlignSelected('top')}
-                      className="p-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded flex justify-center text-zinc-300 hover:text-white"
-                      title="Align Top Edges"
-                    >
-                      <AlignStartVertical className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleAlignSelected('middle')}
-                      className="p-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded flex justify-center text-zinc-300 hover:text-white"
-                      title="Align Vertical Center"
-                    >
-                      <AlignVerticalSpaceAround className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleAlignSelected('bottom')}
-                      className="p-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded flex justify-center text-zinc-300 hover:text-white"
-                      title="Align Bottom Edges"
-                    >
-                      <AlignEndVertical className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
+                {/* Adobe Alignment Palette (Selection & Sheet) */}
+                {renderAlignPalette()}
 
                 {/* Spacing Distribution */}
                 <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-2">
@@ -3579,15 +5189,48 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
                 {/* Batch Free Angle Rotation */}
                 <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-2">
-                  <span className="text-zinc-400 text-[10px] uppercase font-bold block">
-                    Batch Angle Rotation:
-                  </span>
-                  <div className="grid grid-cols-4 gap-1">
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className="text-zinc-400 uppercase text-[10px] font-bold">
+                      Free Angle Rotation:
+                    </span>
+                    <strong className="text-red-400">{currentSelectionRotation}°</strong>
+                  </div>
+
+                  <input
+                    type="range"
+                    min="0"
+                    max="360"
+                    step="1"
+                    value={currentSelectionRotation}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      handleRotationSliderStart();
+                    }}
+                    onTouchStart={(e) => {
+                      e.stopPropagation();
+                      handleRotationSliderStart();
+                    }}
+                    onKeyDown={() => handleRotationSliderStart()}
+                    onChange={(e) => handleRotationSliderChange(parseInt(e.target.value, 10) || 0)}
+                    onPointerUp={handleRotationSliderCommit}
+                    onPointerCancel={handleRotationSliderCommit}
+                    onTouchEnd={handleRotationSliderCommit}
+                    onKeyUp={handleRotationSliderCommit}
+                    onBlur={handleRotationSliderCommit}
+                    className="w-full accent-red-500 cursor-pointer"
+                    aria-label="Free Angle Rotation"
+                  />
+
+                  <div className="grid grid-cols-4 gap-1 pt-1">
                     {[0, 90, 180, 270].map((angle) => (
                       <button
                         key={angle}
                         onClick={() => handleSetSelectedRotation(angle)}
-                        className="py-1 text-[10px] font-mono font-bold bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded text-zinc-300"
+                        className={`py-1 text-[10px] font-mono font-bold rounded border ${
+                          currentSelectionRotation % 360 === angle
+                            ? 'bg-red-600 text-white border-red-500'
+                            : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white'
+                        }`}
                       >
                         {angle}°
                       </button>
@@ -3615,61 +5258,344 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="bg-zinc-950 p-8 rounded-lg border border-dashed border-zinc-800 text-center">
-                <MousePointer className="w-8 h-8 text-zinc-600 mx-auto mb-2" />
-                <p className="text-xs text-zinc-400 font-bold uppercase tracking-wider">No Element Selected</p>
-                <p className="text-[11px] text-zinc-500 mt-1 font-mono">
-                  Click or drag a selection marquee box over elements to inspect, move, or rotate.
-                </p>
+              <div className="bg-zinc-950 p-6 sm:p-8 rounded-lg border border-dashed border-zinc-800 text-center space-y-4">
+                <div>
+                  <MousePointer className="w-8 h-8 text-zinc-600 mx-auto mb-2" />
+                  <p className="text-xs text-zinc-400 font-bold uppercase tracking-wider">No Element Selected</p>
+                  <p className="text-[11px] text-zinc-500 mt-1 font-mono">
+                    Click or drag a selection marquee box over elements to inspect, move, or rotate.
+                  </p>
+                </div>
+
+                <div className="pt-2 border-t border-zinc-900">
+                  <button
+                    type="button"
+                    onClick={openAddModal}
+                    className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-wider rounded-lg shadow-lg shadow-emerald-900/25 flex items-center justify-center space-x-2 transition-all cursor-pointer active:scale-95"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add Name / Number</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
           )}
 
           {/* Roll Print Metrics Dashboard */}
-          <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-5 shadow-xl font-mono text-xs space-y-3">
-            <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-wider mb-2 flex items-center justify-between">
-              <span>DTF Roll Print Stats</span>
-              <span className="text-red-400">39" Width</span>
-            </h3>
+          {(() => {
+            const activeCostRateTk = getRatePer39InchesTk(layoutSettings.costPer39InchesTk);
+            const perInchRateTk = (activeCostRateTk / 39).toFixed(2);
+            const activeEstimatedCostTk = calculateRollCostTk(metrics.totalRollLengthInches || 0, activeCostRateTk);
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800">
-                <div className="text-[10px] text-zinc-500 uppercase">Roll Height</div>
-                <div className="text-lg font-black text-white mt-0.5">
-                  {metrics.totalRollLengthInches}" <span className="text-xs text-zinc-500 font-normal">({metrics.totalRollLengthMeters}m)</span>
+            const handleSaveCostRate = (e?: React.FormEvent) => {
+              if (e) e.preventDefault();
+              const parsed = parseFloat(costRateDraft);
+              if (!Number.isFinite(parsed) || parsed < 0) return;
+              const updatedSettings: LayoutSettings = {
+                ...layoutSettings,
+                costPer39InchesTk: parsed,
+              };
+              setLayoutSettings(updatedSettings);
+              setIsEditingCostRate(false);
+            };
+
+            return (
+              <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-5 shadow-xl font-mono text-xs space-y-3">
+                <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-wider mb-2 flex items-center justify-between">
+                  <span>DTF Roll Print Stats</span>
+                  <div className="flex items-center space-x-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCostRateDraft(String(activeCostRateTk));
+                        setIsEditingCostRate((prev) => !prev);
+                      }}
+                      className="flex items-center space-x-1 px-2 py-0.5 rounded border border-zinc-700 bg-zinc-950 hover:bg-zinc-800 text-[10px] text-zinc-300 hover:text-white transition-colors"
+                      title="Change Taka rate per 39 inches"
+                    >
+                      <Settings className="w-3 h-3 text-emerald-400" />
+                      <span>Rate</span>
+                    </button>
+                    <span className="text-red-400">{rollWidthInches}" Width</span>
+                  </div>
+                </h3>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800">
+                    <div className="text-[10px] text-zinc-500 uppercase">Total Roll Inches</div>
+                    <div className="text-lg font-black text-white mt-0.5">
+                      {metrics.totalRollLengthInches}" <span className="text-xs text-zinc-500 font-normal">({metrics.totalRollLengthMeters}m)</span>
+                    </div>
+                  </div>
+
+                  <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800">
+                    <div className="text-[10px] text-zinc-500 uppercase">Efficiency %</div>
+                    <div className="text-lg font-black text-emerald-400 mt-0.5">
+                      {metrics.efficiencyPercentage}%
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-1.5 text-zinc-400">
+                  <div className="flex justify-between">
+                    <span>Total Items Packed:</span>
+                    <strong className="text-white">{metrics.totalNamesCount} Names / {metrics.totalNumbersCount} Numbers</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Film Waste:</span>
+                    <strong className="text-amber-400">{metrics.wastePercentage}%</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Est. Print Time:</span>
+                    <strong className="text-red-400">~{metrics.estimatedPrintTimeMinutes} Mins</strong>
+                  </div>
+                  <div className="flex justify-between items-center border-t border-zinc-800 pt-1.5 mt-1.5">
+                    <span>
+                      Est. Cost <span className="text-[10px] text-zinc-500">({activeCostRateTk} Tk/39")</span>:
+                    </span>
+                    <strong className="text-emerald-400 text-sm">{activeEstimatedCostTk} Tk</strong>
+                  </div>
+                </div>
+
+                {isEditingCostRate && (
+                  <form
+                    onSubmit={handleSaveCostRate}
+                    className="bg-zinc-950 p-3 rounded-lg border border-emerald-500/40 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between text-[10px] uppercase font-bold text-emerald-300">
+                      <span>Cost Rate Settings (Tk / 39")</span>
+                      <span className="text-zinc-400 font-normal">~{perInchRateTk} Tk/in</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        value={costRateDraft}
+                        onChange={(e) => setCostRateDraft(e.target.value)}
+                        className="flex-1 bg-zinc-900 text-white px-2.5 py-1.5 rounded border border-zinc-700 focus:border-emerald-400 focus:outline-none text-xs font-bold"
+                        placeholder="290"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-bold uppercase text-[10px]"
+                      >
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCostRateDraft(String(DEFAULT_RATE_PER_39_INCHES_TK));
+                          setLayoutSettings({
+                            ...layoutSettings,
+                            costPer39InchesTk: DEFAULT_RATE_PER_39_INCHES_TK,
+                          });
+                          setIsEditingCostRate(false);
+                        }}
+                        className="px-2 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded font-bold uppercase text-[10px]"
+                        title="Reset to 290 Tk per 39 inches"
+                      >
+                        290
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            );
+          })()}
+        </div>
+        )}
+      </div>
+
+      {/* Add New Name / Number Modal */}
+      {isAddModalOpen && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-hidden"
+          onClick={() => setIsAddModalOpen(false)}
+        >
+          <div
+            className="bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl w-full max-w-md max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/70 shrink-0">
+              <div className="flex items-center space-x-2">
+                <div className="p-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+                  <Plus className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                    Add New Name / Number
+                  </h3>
+                  <p className="text-[10px] text-zinc-400 font-mono">
+                    Auto-places in open sheet space without moving existing items.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddModalOpen(false)}
+                className="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-zinc-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddNewCanvasItem} className="p-5 space-y-4 font-mono text-xs overflow-y-auto overscroll-contain flex-1 min-h-0">
+              {/* Item Type Selector */}
+              <div>
+                <label className="text-[10px] text-zinc-400 uppercase font-bold block mb-1.5">
+                  Item Type
+                </label>
+                <div className="grid grid-cols-3 gap-1.5 bg-zinc-950 p-1 rounded-lg border border-zinc-800">
+                  {(
+                    [
+                      { id: 'both', label: 'Name + Num' },
+                      { id: 'name', label: 'Name Only' },
+                      { id: 'number', label: 'Number Only' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setAddMode(opt.id);
+                        setAddFormError('');
+                      }}
+                      className={`py-1.5 px-2 rounded text-[11px] font-bold uppercase transition-all ${
+                        addMode === opt.id
+                          ? 'bg-emerald-600 text-white shadow'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800">
-                <div className="text-[10px] text-zinc-500 uppercase">Efficiency %</div>
-                <div className="text-lg font-black text-emerald-400 mt-0.5">
-                  {metrics.efficiencyPercentage}%
-                </div>
+              {/* Design / Font Selector */}
+              <div>
+                <label className="text-[10px] text-zinc-400 uppercase font-bold block mb-1.5">
+                  Design / Font Preset
+                </label>
+                <select
+                  value={addPresetCode}
+                  onChange={(e) => {
+                    const code = e.target.value;
+                    setAddPresetCode(code);
+                    const matched = availablePresets.find((p) => p.code === code);
+                    if (matched) {
+                      setAddChestNumber(Boolean(matched.hasSmallChestNumber));
+                    }
+                  }}
+                  className="w-full bg-zinc-950 text-white px-3 py-2 rounded-lg border border-zinc-700 focus:border-emerald-400 focus:outline-none text-xs"
+                >
+                  {availablePresets.map((p) => (
+                    <option key={p.id} value={p.code}>
+                      {p.code} — {p.teamName} ({p.fontFamily})
+                    </option>
+                  ))}
+                </select>
               </div>
-            </div>
 
-            <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-1.5 text-zinc-400">
-              <div className="flex justify-between">
-                <span>Total Items Packed:</span>
-                <strong className="text-white">{metrics.totalNamesCount} Names / {metrics.totalNumbersCount} Numbers</strong>
+              {/* Name / Number Inputs */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {addMode !== 'number' && (
+                  <div className={addMode === 'name' ? 'sm:col-span-2' : ''}>
+                    <label className="text-[10px] text-zinc-400 uppercase font-bold block mb-1.5">
+                      Name
+                    </label>
+                    <input
+                      type="text"
+                      autoFocus
+                      value={addNameText}
+                      onChange={(e) => {
+                        setAddNameText(e.target.value.toUpperCase());
+                        setAddFormError('');
+                      }}
+                      placeholder="e.g. NEYMAR JR"
+                      className="w-full bg-zinc-950 text-white px-3 py-2 rounded-lg border border-zinc-700 focus:border-emerald-400 focus:outline-none uppercase font-bold"
+                    />
+                  </div>
+                )}
+
+                {addMode !== 'name' && (
+                  <div className={addMode === 'number' ? 'sm:col-span-2' : ''}>
+                    <label className="text-[10px] text-zinc-400 uppercase font-bold block mb-1.5">
+                      Number
+                    </label>
+                    <input
+                      type="text"
+                      autoFocus={addMode === 'number'}
+                      value={addNumberText}
+                      onChange={(e) => {
+                        setAddNumberText(e.target.value.toUpperCase());
+                        setAddFormError('');
+                      }}
+                      placeholder="e.g. 10"
+                      className="w-full bg-zinc-950 text-white px-3 py-2 rounded-lg border border-zinc-700 focus:border-emerald-400 focus:outline-none uppercase font-bold"
+                    />
+                  </div>
+                )}
               </div>
-              <div className="flex justify-between">
-                <span>Film Waste:</span>
-                <strong className="text-amber-400">{metrics.wastePercentage}%</strong>
+
+              {/* Size & Chest Number Options */}
+              <div className="grid grid-cols-2 gap-3 items-end">
+                <div>
+                  <label className="text-[10px] text-zinc-400 uppercase font-bold block mb-1.5">
+                    Garment Size
+                  </label>
+                  <select
+                    value={addGarmentSize}
+                    onChange={(e) => setAddGarmentSize(e.target.value as GarmentSize)}
+                    className="w-full bg-zinc-950 text-white px-2.5 py-2 rounded-lg border border-zinc-700 focus:border-emerald-400 focus:outline-none text-xs"
+                  >
+                    <option value="Adult">Adult (100%)</option>
+                    <option value="Youth">Youth (80%)</option>
+                    <option value="Infant">Infant (65%)</option>
+                  </select>
+                </div>
+
+                {addMode !== 'name' && (
+                  <label className="flex items-center space-x-2 bg-zinc-950 px-3 py-2 rounded-lg border border-zinc-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={addChestNumber}
+                      onChange={(e) => setAddChestNumber(e.target.checked)}
+                      className="accent-emerald-500"
+                    />
+                    <span className="text-[11px] text-zinc-200 font-bold">+ Front Chest #</span>
+                  </label>
+                )}
               </div>
-              <div className="flex justify-between">
-                <span>Est. Print Time:</span>
-                <strong className="text-red-400">~{metrics.estimatedPrintTimeMinutes} Mins</strong>
+
+              {addFormError && (
+                <div className="text-red-400 text-[11px] bg-red-950/40 border border-red-500/30 px-3 py-2 rounded-lg">
+                  {addFormError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setIsAddModalOpen(false)}
+                  className="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-bold uppercase"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold uppercase flex items-center space-x-1.5 shadow-lg shadow-emerald-900/20"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add to Sheet</span>
+                </button>
               </div>
-              <div className="flex justify-between border-t border-zinc-800 pt-1.5 mt-1.5">
-                <span>Est. Film Cost:</span>
-                <strong className="text-emerald-400">${metrics.estimatedFilmCostUSD} USD</strong>
-              </div>
-            </div>
+            </form>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Download,
   FileImage,
@@ -6,14 +6,9 @@ import {
   Printer,
   CheckCircle2,
   Sparkles,
-  Layers,
-  Ruler,
   AlertCircle,
-  X,
-  Clock,
   Scissors,
   Archive,
-  PackageCheck,
   Loader2,
 } from 'lucide-react';
 import saveAs from 'file-saver';
@@ -21,9 +16,17 @@ import jsPDF from 'jspdf';
 import JSZip from 'jszip';
 import { CanvasItem, LayoutSettings, RollMetrics } from '../types';
 import {
-  generateHighResDtfCanvas,
+  generateHighResDtfParts,
   generateIndividualItemPngBlob,
+  getSafeSingleCanvasMaxInches,
+  RenderedDtfRollPart,
 } from '../utils/canvasRenderer';
+import {
+  buildRollExportBaseFilename,
+  calculateRollCostTk,
+  formatFileSizeMB,
+  getRatePer39InchesTk,
+} from '../utils/pricing';
 
 /**
  * Robust cross-browser blob downloader supporting large memory streams
@@ -47,11 +50,26 @@ function triggerBlobDownload(blob: Blob, filename: string) {
         document.body.removeChild(link);
       }
       URL.revokeObjectURL(url);
-    }, 4000);
+    }, 6000);
   } catch (err) {
     console.warn('Direct URL download fallback to saveAs:', err);
     saveAs(blob, filename);
   }
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Failed to encode PDF image layer'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Failed to read rendered PNG layer'));
+    reader.readAsDataURL(blob);
+  });
 }
 
 interface ExportModalProps {
@@ -67,55 +85,134 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   layoutSettings,
   metrics,
   orders,
-  onClose,
 }) => {
   const [rendering, setRendering] = useState(false);
-  const [exportType, setExportType] = useState<'png' | 'zip' | 'pdf' | null>(null);
+  const [exportType, setExportType] = useState<'png' | 'zip' | 'split-zip' | 'pdf' | null>(null);
   const [progress, setProgress] = useState(0);
   const [renderStatus, setRenderStatus] = useState<string>('');
   const [exportSuccess, setExportSuccess] = useState<string>('');
+  const [exportError, setExportError] = useState<string>('');
+  const [splitRollParts, setSplitRollParts] = useState<RenderedDtfRollPart[]>([]);
+  const [lastExportDetails, setLastExportDetails] = useState<{
+    totalInches: number;
+    costTk: number;
+    totalBytes: number;
+    partCount: number;
+    filenames: string[];
+  } | null>(null);
 
-  const rollWidthInches = layoutSettings.rollWidthInches || 39.0;
+  const rollWidthInches = layoutSettings.rollWidthInches || 23.0;
   const rollHeightInches = metrics.totalRollLengthInches || 24.0;
+  const ratePer39InchesTk = getRatePer39InchesTk(layoutSettings.costPer39InchesTk);
+  const estimatedCostTk = calculateRollCostTk(rollHeightInches, ratePer39InchesTk);
+  const exportBaseFilename = buildRollExportBaseFilename(rollHeightInches, estimatedCostTk);
 
-  // 300 DPI Full Roll PNG Export (Optimized Async Pipeline)
+  useEffect(() => {
+    setSplitRollParts([]);
+    setLastExportDetails(null);
+    setExportError('');
+    setExportSuccess('');
+  }, [canvasItems, metrics.totalRollLengthInches, ratePer39InchesTk]);
+
+  // 300 DPI Full Roll PNG Export (Single sheet or automatic uncut 300 DPI parts)
   const handleExportPNG = async () => {
     try {
       setExportType('png');
       setRendering(true);
       setExportSuccess('');
+      setExportError('');
+      setLastExportDetails(null);
+      setSplitRollParts([]);
       setRenderStatus('Preloading 300 DPI vector assets & font faces...');
       setProgress(5);
 
-      // Render high-res canvas at 300 DPI with async chunked yielding
-      const canvas = await generateHighResDtfCanvas(
+      const parts = await generateHighResDtfParts(
         canvasItems,
         layoutSettings,
         300,
-        (pct) => setProgress(5 + Math.round(pct * 0.75))
+        (info) => {
+          setProgress(info.percent);
+          setRenderStatus(info.message);
+        },
+        {
+          totalRollLengthInches: rollHeightInches,
+          costPer39InchesTk: ratePer39InchesTk,
+          allowSplitParts: false,
+        }
       );
 
-      setRenderStatus('Compressing uncompressed transparent 300 DPI PNG roll file for DTF RIP...');
-      setProgress(85);
-
-      // Allow UI thread to flush status text before canvas encoding
-      await new Promise((resolve) => setTimeout(resolve, 60));
-
-      const blob = await new Promise<Blob | null>((resolve) => {
-        canvas.toBlob((b) => resolve(b), 'image/png');
+      const totalBytes = parts.reduce((sum, p) => sum + p.blob.size, 0);
+      setLastExportDetails({
+        totalInches: rollHeightInches,
+        costTk: estimatedCostTk,
+        totalBytes,
+        partCount: parts.length,
+        filenames: parts.map((p) => p.filename),
       });
 
-      if (!blob || blob.size === 0) throw new Error('PNG generation failed - blob is empty');
+      if (parts.length === 1) {
+        setProgress(98);
+        setRenderStatus('Starting PNG download...');
+        triggerBlobDownload(parts[0].blob, parts[0].filename);
+        setProgress(100);
+        setExportSuccess(
+          `Downloaded ${parts[0].filename} (${rollHeightInches}" • ${estimatedCostTk} Tk • ${formatFileSizeMB(totalBytes)})`
+        );
+      } else {
+        setSplitRollParts(parts);
+        setRenderStatus(`Downloading ${parts.length} uncut 300 DPI PNG parts...`);
+        setProgress(98);
 
-      setProgress(98);
-      const filename = `SPIDEY_JERSEY_DTF_39INCH_ROLL_${Date.now()}.png`;
-      triggerBlobDownload(blob, filename);
+        for (let i = 0; i < parts.length; i++) {
+          triggerBlobDownload(parts[i].blob, parts[i].filename);
+          if (i < parts.length - 1) {
+            await new Promise((resolve) => setTimeout(resolve, 450));
+          }
+        }
 
-      setProgress(100);
-      setExportSuccess(`Successfully exported high-res 300 DPI PNG roll file: ${filename}`);
+        setProgress(100);
+        setExportSuccess(
+          `Split roll exported into ${parts.length} uncut 300 DPI PNG parts (${rollHeightInches}" • ${estimatedCostTk} Tk • ${formatFileSizeMB(totalBytes)} total).`
+        );
+      }
     } catch (err: any) {
       console.error('PNG Export Error:', err);
-      alert(`Error generating full roll PNG: ${err.message || 'Unknown error'}. Please try again.`);
+      setExportError(`Error generating Roll PNG: ${err.message || 'Unknown error'}. Please try again.`);
+    } finally {
+      setRendering(false);
+      setExportType(null);
+    }
+  };
+
+  // Download all split 300 DPI Roll PNG parts together in a single ZIP archive
+  const handleDownloadSplitPartsZip = async () => {
+    if (splitRollParts.length === 0) return;
+    try {
+      setExportType('split-zip');
+      setRendering(true);
+      setExportError('');
+      setRenderStatus(`Packaging ${splitRollParts.length} 300 DPI roll parts into ZIP...`);
+      setProgress(20);
+
+      const zip = new JSZip();
+      for (let i = 0; i < splitRollParts.length; i++) {
+        const part = splitRollParts[i];
+        zip.file(part.filename, part.blob);
+      }
+
+      const zipBlob = await zip.generateAsync({ type: 'blob' }, (metadata) => {
+        setProgress(20 + Math.round((metadata.percent / 100) * 78));
+      });
+
+      const zipFilename = `${exportBaseFilename} - Parts.zip`;
+      triggerBlobDownload(zipBlob, zipFilename);
+      setProgress(100);
+      setExportSuccess(
+        `Downloaded ZIP archive (${rollHeightInches}" • ${estimatedCostTk} Tk • ${formatFileSizeMB(zipBlob.size)}): ${zipFilename}`
+      );
+    } catch (err: any) {
+      console.error('Split Parts ZIP Error:', err);
+      setExportError(`Error packaging split roll ZIP: ${err.message || 'Unknown error'}`);
     } finally {
       setRendering(false);
       setExportType(null);
@@ -129,6 +226,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       setExportType('zip');
       setRendering(true);
       setExportSuccess('');
+      setExportError('');
       setRenderStatus(`Preparing chunked ZIP package for ${canvasItems.length} items at 300 DPI...`);
       setProgress(5);
 
@@ -150,7 +248,6 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         }
 
         setProgress(10 + Math.round(((i + 1) / canvasItems.length) * 75));
-        // Yield back to event loop to keep UI responsive
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
 
@@ -161,62 +258,87 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         setProgress(88 + Math.round((metadata.percent / 100) * 10));
       });
 
-      const zipFilename = `SPIDEY_JERSEY_BULK_ASSETS_${Date.now()}.zip`;
+      const zipFilename = `${exportBaseFilename} - Individual Assets.zip`;
       triggerBlobDownload(zipBlob, zipFilename);
 
       setProgress(100);
-      setExportSuccess(`Successfully exported bulk ZIP package (${canvasItems.length} 300 DPI PNG assets): ${zipFilename}`);
+      setExportSuccess(`Successfully exported bulk ZIP package (${canvasItems.length} 300 DPI PNG assets • ${formatFileSizeMB(zipBlob.size)}): ${zipFilename}`);
     } catch (err: any) {
       console.error('ZIP Export Error:', err);
-      alert(`Error generating ZIP archive: ${err.message || 'Unknown error'}`);
+      setExportError(`Error generating ZIP archive: ${err.message || 'Unknown error'}`);
     } finally {
       setRendering(false);
       setExportType(null);
     }
   };
 
-  // High-Res Printable PDF Export
+  // High-Res Printable 300 DPI PDF Export (band-composited for large rolls)
   const handleExportPDF = async () => {
     try {
       setExportType('pdf');
       setRendering(true);
       setExportSuccess('');
-      setRenderStatus('Building 300 DPI PDF Graphics Layer...');
-      setProgress(15);
+      setExportError('');
+      setRenderStatus('Building 300 DPI PDF Graphics Layers...');
+      setProgress(10);
 
-      // Render high-res canvas at true 300 DPI
-      const canvas = await generateHighResDtfCanvas(
+      const parts = await generateHighResDtfParts(
         canvasItems,
         layoutSettings,
         300,
-        (pct) => setProgress(15 + Math.round(pct * 0.6))
+        (info) => {
+          setProgress(Math.round(info.percent * 0.75));
+          setRenderStatus(`PDF Layer: ${info.message}`);
+        },
+        {
+          totalRollLengthInches: rollHeightInches,
+          costPer39InchesTk: ratePer39InchesTk,
+          allowSplitParts: rollHeightInches > 195,
+        }
       );
 
-      setRenderStatus('Packaging PDF document with 39" page format...');
-      setProgress(80);
+      setRenderStatus(`Packaging continuous ${rollWidthInches}" 300 DPI PDF document...`);
+      setProgress(82);
 
-      const imgData = canvas.toDataURL('image/png');
-
-      // Create custom page size in points: 1 inch = 72 pt
       const pdfW = rollWidthInches * 72;
-      const pdfH = rollHeightInches * 72;
+      const singlePageSafe = rollHeightInches <= 195;
 
+      const firstPageH = singlePageSafe ? rollHeightInches * 72 : parts[0].heightInches * 72;
       const pdf = new jsPDF({
-        orientation: pdfW > pdfH ? 'landscape' : 'portrait',
+        orientation: pdfW > firstPageH ? 'landscape' : 'portrait',
         unit: 'pt',
-        format: [pdfW, pdfH],
+        format: [pdfW, firstPageH],
       });
 
-      pdf.addImage(imgData, 'PNG', 0, 0, pdfW, pdfH);
+      for (let i = 0; i < parts.length; i++) {
+        const part = parts[i];
+        const imgData = await blobToDataUrl(part.blob);
+        const pW = part.widthInches * 72;
+        const pH = part.heightInches * 72;
 
-      const filename = `SPIDEY_JERSEY_DTF_39INCH_ROLL_${Date.now()}.pdf`;
+        if (singlePageSafe) {
+          pdf.addImage(imgData, 'PNG', 0, part.startYInches * 72, pW, pH);
+        } else {
+          if (i > 0) {
+            pdf.addPage([pW, pH], pW > pH ? 'landscape' : 'portrait');
+          }
+          pdf.addImage(imgData, 'PNG', 0, 0, pW, pH);
+        }
+        setProgress(82 + Math.round(((i + 1) / parts.length) * 15));
+      }
+
+      const filename = `${exportBaseFilename}.pdf`;
       pdf.save(filename);
 
       setProgress(100);
-      setExportSuccess(`Exported 39" Roll PDF file: ${filename}`);
+      setExportSuccess(
+        singlePageSafe
+          ? `Exported ${rollWidthInches}" × ${rollHeightInches}" Roll PDF (${estimatedCostTk} Tk) at 300 DPI: ${filename}`
+          : `Exported multi-page ${parts.length}-part ${rollWidthInches}" Roll PDF (${estimatedCostTk} Tk) at 300 DPI: ${filename}`
+      );
     } catch (err: any) {
       console.error('PDF Export Error:', err);
-      alert(`Error generating PDF: ${err.message || 'Unknown error'}`);
+      setExportError(`Error generating PDF: ${err.message || 'Unknown error'}`);
     } finally {
       setRendering(false);
       setExportType(null);
@@ -246,7 +368,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         <body>
           <div class="header">
             <h1>SPIDEY JERSEY - DTF PRINT JOB SUMMARY</h1>
-            <p>Roll Width: 39 Inches | Total Length: ${metrics.totalRollLengthInches}" (${metrics.totalRollLengthMeters}m) | Efficiency: ${metrics.efficiencyPercentage}%</p>
+            <p>Roll Width: ${rollWidthInches} Inches | Total Length: ${metrics.totalRollLengthInches}" (${metrics.totalRollLengthMeters}m) | Efficiency: ${metrics.efficiencyPercentage}%</p>
             <p>Generated Date: ${new Date().toLocaleString()} | Orders: ${orders.length} | Items: ${canvasItems.length}</p>
           </div>
 
@@ -316,11 +438,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         </div>
 
         {/* Specs Overview */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-zinc-950 p-5 rounded-lg border border-zinc-800 font-mono text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 bg-zinc-950 p-5 rounded-lg border border-zinc-800 font-mono text-xs">
           <div className="space-y-1">
             <span className="text-zinc-500 text-[10px] uppercase">Roll Canvas Size</span>
-            <div className="text-white font-bold text-base">39" x {rollHeightInches}"</div>
-            <div className="text-zinc-500 text-[10px]">11,700 px width at 300 DPI</div>
+            <div className="text-white font-bold text-base">{rollWidthInches}" × {rollHeightInches}"</div>
+            <div className="text-zinc-500 text-[10px]">
+              {Math.round(rollWidthInches * 300).toLocaleString()} × {Math.round(rollHeightInches * 300).toLocaleString()} px (300 DPI)
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <span className="text-zinc-500 text-[10px] uppercase">Est. Print Cost (Tk)</span>
+            <div className="text-emerald-400 font-bold text-base">{estimatedCostTk} Tk</div>
+            <div className="text-zinc-500 text-[10px]">
+              Rate: {ratePer39InchesTk} Tk / 39" ({(ratePer39InchesTk / 39).toFixed(2)} Tk/in)
+            </div>
           </div>
 
           <div className="space-y-1">
@@ -332,9 +464,26 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </div>
 
           <div className="space-y-1">
-            <span className="text-zinc-500 text-[10px] uppercase">Film Efficiency</span>
-            <div className="text-emerald-400 font-bold text-base">{metrics.efficiencyPercentage}%</div>
-            <div className="text-zinc-500 text-[10px]">~{metrics.estimatedPrintTimeMinutes} Mins Print Time</div>
+            <span className="text-zinc-500 text-[10px] uppercase">
+              {lastExportDetails ? 'Downloaded PNG Size' : 'Film Efficiency'}
+            </span>
+            {lastExportDetails ? (
+              <>
+                <div className="text-cyan-400 font-bold text-base">
+                  {formatFileSizeMB(lastExportDetails.totalBytes)}
+                </div>
+                <div className="text-zinc-500 text-[10px]">
+                  {lastExportDetails.partCount === 1
+                    ? 'Single 300 DPI PNG'
+                    : `${lastExportDetails.partCount} Uncut PNG Parts`}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="text-emerald-400 font-bold text-base">{metrics.efficiencyPercentage}%</div>
+                <div className="text-zinc-500 text-[10px]">~{metrics.estimatedPrintTimeMinutes} Mins Print Time</div>
+              </>
+            )}
           </div>
         </div>
 
@@ -357,11 +506,122 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </div>
         )}
 
+        {/* Export Error Banner */}
+        {exportError && (
+          <div className="bg-red-950/40 border border-red-500/40 p-4 rounded-lg flex items-center justify-between gap-3 text-red-300 text-xs font-mono">
+            <div className="flex items-center space-x-3">
+              <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
+              <span>{exportError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setExportError('')}
+              className="px-2 py-1 text-[10px] uppercase tracking-wider text-red-200 hover:text-white bg-red-900/40 hover:bg-red-900/70 rounded border border-red-500/30 shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {/* Export Success Banner */}
         {exportSuccess && (
-          <div className="bg-emerald-950/40 border border-emerald-500/30 p-4 rounded-lg flex items-center space-x-3 text-emerald-300 text-xs font-mono">
-            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-            <span>{exportSuccess}</span>
+          <div className="bg-emerald-950/40 border border-emerald-500/30 p-4 rounded-lg space-y-2.5 text-emerald-300 text-xs font-mono">
+            <div className="flex items-center space-x-3">
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+              <span>{exportSuccess}</span>
+            </div>
+            {lastExportDetails && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-emerald-500/20 text-[11px]">
+                <div className="bg-zinc-950/80 px-3 py-2 rounded border border-emerald-500/20">
+                  <span className="text-zinc-400 block text-[10px] uppercase">Total Inches</span>
+                  <strong className="text-white">{lastExportDetails.totalInches}"</strong>
+                </div>
+                <div className="bg-zinc-950/80 px-3 py-2 rounded border border-emerald-500/20">
+                  <span className="text-zinc-400 block text-[10px] uppercase">Estimated Cost</span>
+                  <strong className="text-emerald-400">{lastExportDetails.costTk} Tk</strong>
+                </div>
+                <div className="bg-zinc-950/80 px-3 py-2 rounded border border-emerald-500/20">
+                  <span className="text-zinc-400 block text-[10px] uppercase">File Size</span>
+                  <strong className="text-cyan-300">{formatFileSizeMB(lastExportDetails.totalBytes)}</strong>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Split 300 DPI Roll Parts Panel (Large Roll Exports) */}
+        {splitRollParts.length > 1 && (
+          <div className="bg-zinc-950 p-5 rounded-xl border border-emerald-500/30 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-zinc-800">
+              <div>
+                <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                  {splitRollParts.length} Uncut 300 DPI Roll Parts Ready
+                </h3>
+                <p className="text-xs text-zinc-400 font-mono mt-0.5">
+                  Each part keeps full 300 DPI print quality and splits only on empty row gaps so no name or number is cut.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={rendering}
+                onClick={handleDownloadSplitPartsZip}
+                className="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center space-x-2 shrink-0"
+              >
+                {exportType === 'split-zip' ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                    <span>Packaging Parts ZIP...</span>
+                  </>
+                ) : (
+                  <>
+                    <Archive className="w-4 h-4" />
+                    <span>Download All Parts (ZIP)</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {splitRollParts.map((part) => (
+                <div
+                  key={part.partNumber}
+                  className="bg-zinc-900/90 border border-zinc-800 rounded-lg p-3.5 flex flex-col justify-between gap-3 font-mono text-xs"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-white font-bold">
+                        Part {part.partNumber} of {part.totalParts}
+                      </span>
+                      <span className="text-emerald-400 text-[10px]">
+                        {(part.blob.size / (1024 * 1024)).toFixed(1)} MB
+                      </span>
+                    </div>
+                    <div className="text-zinc-400 text-[11px]">
+                      {part.widthInches}" × {part.heightInches}" @ 300 DPI
+                    </div>
+                    <div className="text-zinc-500 text-[10px]">
+                      {part.itemCount} items (Y: {part.startYInches}" – {part.endYInches}")
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={rendering}
+                    onClick={() => {
+                      try {
+                        setExportError('');
+                        triggerBlobDownload(part.blob, part.filename);
+                      } catch (err: any) {
+                        setExportError(`Could not download ${part.filename}: ${err.message || 'Unknown error'}`);
+                      }
+                    }}
+                    className="w-full py-2 px-3 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-100 text-[11px] font-bold uppercase tracking-wider rounded border border-zinc-700 transition-colors flex items-center justify-center space-x-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5 text-red-400" />
+                    <span>Download PNG</span>
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
@@ -369,14 +629,36 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 pt-4">
           {/* PNG Export */}
           <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 hover:border-zinc-700 transition-all flex flex-col justify-between space-y-4">
-            <div>
-              <div className="p-3 bg-red-600/10 text-red-400 border border-red-500/30 rounded-lg w-fit mb-3">
+            <div className="space-y-3">
+              <div className="p-3 bg-red-600/10 text-red-400 border border-red-500/30 rounded-lg w-fit">
                 <FileImage className="w-6 h-6" />
               </div>
-              <h3 className="text-sm font-bold text-white uppercase tracking-wider">300 DPI Roll PNG</h3>
-              <p className="text-xs text-zinc-400 font-mono mt-1">
-                Full 39" roll transparent PNG image formatted specifically for DTF RIP software (Cadlink, AcroRIP, Digital Factory).
-              </p>
+              <div>
+                <h3 className="text-sm font-bold text-white uppercase tracking-wider">300 DPI Roll PNG</h3>
+                <p className="text-xs text-zinc-400 font-mono mt-1">
+                  Single continuous {rollWidthInches}" transparent PNG at 300 DPI ({Math.round(rollWidthInches * 300).toLocaleString()} px wide). Fast render up to {getSafeSingleCanvasMaxInches(rollWidthInches, 300)}" and automatic strip streaming for longer rolls (390"+) — no splitting.
+                </p>
+              </div>
+
+              <div className="bg-zinc-900/80 border border-zinc-800 rounded-lg p-2.5 font-mono text-[10px] space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-zinc-400">Total Length:</span>
+                  <strong className="text-white">{rollHeightInches}"</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-zinc-400">Cost ({ratePer39InchesTk} Tk/39"):</span>
+                  <strong className="text-emerald-400">{estimatedCostTk} Tk</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-zinc-400">File Size:</span>
+                  <strong className="text-cyan-300">
+                    {lastExportDetails ? formatFileSizeMB(lastExportDetails.totalBytes) : 'Calculated on export'}
+                  </strong>
+                </div>
+                <div className="pt-1 border-t border-zinc-800 text-zinc-500 truncate" title={`${exportBaseFilename}.png`}>
+                  {exportBaseFilename}.png
+                </div>
+              </div>
             </div>
 
             <button
@@ -437,7 +719,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </div>
               <h3 className="text-sm font-bold text-white uppercase tracking-wider">Vector Printable PDF</h3>
               <p className="text-xs text-zinc-400 font-mono mt-1">
-                High-resolution continuous 39" wide PDF document mapped precisely to physical print dimensions.
+                High-resolution continuous {rollWidthInches}" wide PDF document mapped precisely to physical print dimensions.
               </p>
             </div>
 
