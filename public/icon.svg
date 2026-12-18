@@ -1,94 +1,73 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
-    <radialGradient id="bgGlow" cx="50%" cy="42%" r="60%">
-      <stop offset="0%" stop-color="#2a0a0e" />
-      <stop offset="65%" stop-color="#111114" />
-      <stop offset="100%" stop-color="#09090b" />
-    </radialGradient>
-    <linearGradient id="crimsonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ef4444" />
-      <stop offset="100%" stop-color="#b91c1c" />
+    <linearGradient id="bgPlate" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#222222" />
+      <stop offset="100%" stop-color="#171717" />
     </linearGradient>
-    <linearGradient id="printerBody" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#27272a" />
-      <stop offset="100%" stop-color="#141417" />
-    </linearGradient>
-    <linearGradient id="jerseyBody" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#1f1f24" />
-      <stop offset="100%" stop-color="#0d0d10" />
+    <linearGradient id="pressOrange" x1="250" y1="190" x2="430" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF6B3D" />
+      <stop offset="100%" stop-color="#F25623" />
     </linearGradient>
   </defs>
 
-  <!-- Rounded Obsidian Badge -->
-  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#bgGlow)" stroke="#ef4444" stroke-opacity="0.45" stroke-width="6" />
+  <!-- Full-bleed rounded badge with high-contrast #F25623 ring for light & dark home screens -->
+  <rect x="14" y="14" width="484" height="484" rx="116" fill="url(#bgPlate)" />
+  <rect x="24" y="24" width="464" height="464" rx="106" stroke="#F25623" stroke-width="14" />
 
-  <!-- Subtle Sheet Registration Corner Marks -->
-  <path d="M58 92 V64 H86" stroke="#52525b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M454 92 V64 H426" stroke="#52525b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M58 420 V448 H86" stroke="#52525b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M454 420 V448 H426" stroke="#52525b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Subtle orange ambient corner glow inside badge -->
+  <circle cx="348" cy="306" r="118" fill="#F25623" fill-opacity="0.12" />
 
-  <!-- Precision DTF Printer Gantry / Roll Bar -->
-  <rect x="92" y="76" width="328" height="62" rx="16" fill="url(#printerBody)" stroke="#52525b" stroke-width="4" />
-  <rect x="120" y="102" width="218" height="10" rx="5" fill="url(#crimsonGrad)" />
-  <circle cx="366" cy="107" r="6" fill="#71717a" />
-  <circle cx="390" cy="107" r="8" fill="#ef4444" />
+  <!-- Heat Press Base & Pedestal -->
+  <rect x="256" y="388" width="174" height="36" rx="12" fill="#4D4D4D" stroke="#171717" stroke-width="10" />
+  <rect x="288" y="346" width="110" height="48" rx="8" fill="#333333" stroke="#171717" stroke-width="10" />
 
-  <!-- Glowing Print Feed Slot -->
-  <rect x="120" y="138" width="272" height="6" rx="3" fill="#ef4444" />
+  <!-- Lower Platen (Orange Bed) -->
+  <path d="M236 308 L412 288 L452 326 L274 352 Z" fill="url(#pressOrange)" stroke="#171717" stroke-width="10" stroke-linejoin="round" />
 
-  <!-- Football Jersey Print Sheet Silhouette -->
-  <path
-    d="M196 154 L132 180 L94 248 L142 276 L166 240 L166 424 C166 432 172 438 180 438 L332 438 C340 438 346 432 346 424 L346 240 L370 276 L418 248 L380 180 L316 154 L288 154 C280 174 268 184 256 184 C244 184 232 174 224 154 Z"
-    fill="url(#jerseyBody)"
-    stroke="#f4f4f5"
-    stroke-width="8"
-    stroke-linejoin="round"
-  />
+  <!-- DTF T-Shirt Silhouette on Platen -->
+  <path d="M292 286 C318 274 360 270 392 272 L436 286 L422 316 L396 312 L392 346 L296 336 L296 310 L272 308 L268 288 Z" fill="#DEDEDE" stroke="#171717" stroke-width="9" stroke-linejoin="round" />
+  <!-- Shirt Collar Accent -->
+  <path d="M326 276 C336 290 356 290 368 274" stroke="#F25623" stroke-width="8" stroke-linecap="round" fill="none" />
 
-  <!-- Crimson Shoulder Panels -->
-  <path
-    d="M196 156 L134 181 L98 244 L139 268 L164 231 L164 196 L206 164 Z"
-    fill="url(#crimsonGrad)"
-    opacity="0.92"
-  />
-  <path
-    d="M316 156 L378 181 L414 244 L373 268 L348 231 L348 196 L306 164 Z"
-    fill="url(#crimsonGrad)"
-    opacity="0.92"
-  />
+  <!-- Upper Heat Press Platen (Open Angle in Signature #F25623 Orange) -->
+  <path d="M250 284 L388 184 L424 202 L278 308 Z" fill="url(#pressOrange)" stroke="#171717" stroke-width="10" stroke-linejoin="round" />
+  <path d="M250 284 L388 184 L398 194 L262 296 Z" fill="#FF855C" opacity="0.7" />
 
-  <!-- Collar Trim -->
-  <path
-    d="M222 154 C230 176 243 187 256 187 C269 187 282 176 290 154"
-    stroke="#ef4444"
-    stroke-width="7"
-    stroke-linecap="round"
-    fill="none"
-  />
+  <!-- Press Lever Arm & Handle -->
+  <path d="M288 260 L236 238 L210 250" stroke="#4D4D4D" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M288 260 L236 238 L210 250" stroke="#DEDEDE" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" />
+  <rect x="190" y="234" width="38" height="22" rx="11" transform="rotate(-14 190 234)" fill="#F25623" stroke="#171717" stroke-width="8" />
 
-  <!-- Jersey Back Name Bar -->
-  <rect x="200" y="218" width="112" height="20" rx="5" fill="#f4f4f5" />
+  <!-- Astronaut Robot: Backpack -->
+  <rect x="92" y="214" width="44" height="82" rx="18" transform="rotate(-10 92 214)" fill="#4D4D4D" stroke="#171717" stroke-width="10" />
 
-  <!-- Bold Jersey Back Print Number "10" (Pure Geometric Vector Paths) -->
-  <!-- Digit "1" -->
-  <path
-    d="M204 274 L224 258 H238 V378 H212 V288 L198 298 Z"
-    fill="url(#crimsonGrad)"
-    stroke="#f4f4f5"
-    stroke-width="4"
-    stroke-linejoin="round"
-  />
-  <!-- Digit "0" -->
-  <path
-    fill-rule="evenodd"
-    d="M268 258 H314 C324 258 330 264 330 274 V362 C330 372 324 378 314 378 H268 C258 378 252 372 252 362 V274 C252 264 258 258 268 258 Z M277 282 V354 H305 V282 H277 Z"
-    fill="url(#crimsonGrad)"
-    stroke="#f4f4f5"
-    stroke-width="4"
-    stroke-linejoin="round"
-  />
+  <!-- Astronaut Robot: Legs -->
+  <path d="M126 306 C114 334 110 356 122 368 C134 378 152 366 154 344 L160 314" fill="#DEDEDE" stroke="#171717" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M168 306 C168 334 176 356 190 362 C204 368 216 352 210 332 L196 302" fill="#DEDEDE" stroke="#171717" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Orange Robot Boots -->
+  <ellipse cx="132" cy="364" rx="18" ry="12" transform="rotate(-12 132 364)" fill="#F25623" stroke="#171717" stroke-width="8" />
+  <ellipse cx="196" cy="356" rx="18" ry="12" transform="rotate(8 196 356)" fill="#F25623" stroke="#171717" stroke-width="8" />
 
-  <!-- Subtle Bottom Print Hem Accent -->
-  <rect x="184" y="408" width="144" height="8" rx="4" fill="#ef4444" opacity="0.8" />
+  <!-- Astronaut Robot: Torso -->
+  <rect x="118" y="220" width="84" height="92" rx="34" transform="rotate(-6 118 220)" fill="#DEDEDE" stroke="#171717" stroke-width="10" />
+  <!-- Orange Utility Belt -->
+  <path d="M122 278 Q162 288 202 274" stroke="#F25623" stroke-width="14" stroke-linecap="round" fill="none" />
+
+  <!-- Astronaut Robot: Arm & Glove Gripping Handle -->
+  <path d="M168 238 C184 252 198 256 212 246" stroke="#DEDEDE" stroke-width="26" stroke-linecap="round" fill="none" />
+  <path d="M168 238 C184 252 198 256 212 246" stroke="#171717" stroke-width="8" stroke-linecap="round" fill="none" opacity="0.15" />
+  <circle cx="212" cy="244" r="18" fill="#DEDEDE" stroke="#171717" stroke-width="9" />
+  <path d="M180 234 L190 250" stroke="#F25623" stroke-width="10" stroke-linecap="round" />
+
+  <!-- Astronaut Robot: Helmet & Visor -->
+  <circle cx="164" cy="148" r="76" fill="#DEDEDE" stroke="#171717" stroke-width="11" />
+  <!-- Side Ear Pod -->
+  <rect x="78" y="132" width="24" height="44" rx="12" fill="#F25623" stroke="#171717" stroke-width="8" />
+  <!-- Orange Visor Trim -->
+  <rect x="122" y="102" width="108" height="92" rx="44" fill="#171717" stroke="#F25623" stroke-width="11" />
+  <!-- Friendly Robot Eyes -->
+  <rect x="150" y="134" width="18" height="28" rx="9" fill="#F25623" />
+  <rect x="184" y="134" width="18" height="28" rx="9" fill="#F25623" />
+  <!-- Crisp Helmet Glint -->
+  <path d="M196 116 C210 122 216 132 216 144" stroke="#DEDEDE" stroke-width="6" stroke-linecap="round" opacity="0.65" />
 </svg>

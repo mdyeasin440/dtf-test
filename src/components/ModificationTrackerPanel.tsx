@@ -126,24 +126,24 @@ export const ModificationTrackerPanel: React.FC<ModificationTrackerPanelProps> =
   };
 
   return (
-    <div className="space-y-4 font-sans text-white">
+    <div className="space-y-4 font-sans text-[#DEDEDE]">
       {/* Header & Stats Banner */}
-      <div className="bg-gradient-to-br from-zinc-900 to-zinc-950 p-4 rounded-xl border border-zinc-800 shadow-xl space-y-3">
+      <div className="bg-[#232323] p-4 rounded-2xl border border-white/[0.06] shadow-md space-y-3">
         <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center">
-              <Split className="w-4 h-4 text-amber-400" />
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-[#E2B93B]/15 border border-[#E2B93B]/25 flex items-center justify-center">
+              <Split className="w-4 h-4 text-[#E8C468]" strokeWidth={1.75} />
             </div>
             <div>
-              <h3 className="text-sm font-bold tracking-wide uppercase text-zinc-100 flex items-center space-x-2">
+              <h3 className="text-xs font-bold text-[#DEDEDE] flex items-center gap-2">
                 <span>Modification Tracker</span>
                 {totalSplitCount > 0 && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/30 text-amber-300 border border-amber-500/50 font-mono">
+                  <span className="text-[10px] px-2 py-0.5 rounded-lg bg-[#E2B93B]/18 text-[#E8C468] border border-[#E2B93B]/30 font-mono tabular-nums">
                     {totalSplitCount} Active
                   </span>
                 )}
               </h3>
-              <p className="text-[11px] text-zinc-400">
+              <p className="text-[11px] text-[#9E9E9E]">
                 Live audit of unbundled double digits and relocations
               </p>
             </div>
@@ -151,46 +151,47 @@ export const ModificationTrackerPanel: React.FC<ModificationTrackerPanelProps> =
         </div>
 
         {/* Metrics Summary Strip */}
-        <div className="grid grid-cols-3 gap-2 pt-1 font-mono">
-          <div className="bg-zinc-950/80 p-2.5 rounded-lg border border-zinc-800/80">
-            <span className="text-[10px] text-zinc-400 uppercase block">
+        <div className="grid grid-cols-3 gap-2 pt-1 font-mono tabular-nums">
+          <div className="bg-[#1B1B1B] p-2.5 rounded-xl border border-white/[0.05]">
+            <span className="text-[10px] text-[#8E8E8E] uppercase block">
               Split Numbers
             </span>
-            <span className="text-sm font-bold text-amber-400">
+            <span className="text-sm font-bold text-[#E8C468]">
               {totalSplitCount}
             </span>
           </div>
 
-          <div className="bg-zinc-950/80 p-2.5 rounded-lg border border-zinc-800/80">
-            <span className="text-[10px] text-zinc-400 uppercase block">
+          <div className="bg-[#1B1B1B] p-2.5 rounded-xl border border-white/[0.05]">
+            <span className="text-[10px] text-[#8E8E8E] uppercase block">
               Digits Created
             </span>
-            <span className="text-sm font-bold text-cyan-400">
+            <span className="text-sm font-bold text-[#DEDEDE]">
               {totalDigitsCreated}
             </span>
           </div>
 
-          <div className="bg-zinc-950/80 p-2.5 rounded-lg border border-zinc-800/80">
-            <span className="text-[10px] text-zinc-400 uppercase block">
-              Film Width Saved
+          <div className="bg-[#1B1B1B] p-2.5 rounded-xl border border-white/[0.05]">
+            <span className="text-[10px] text-[#8E8E8E] uppercase block">
+              Width Saved
             </span>
-            <span className="text-sm font-bold text-emerald-400 flex items-center space-x-0.5">
-              <span>+{totalSpaceSaved.toFixed(1)}"</span>
+            <span className="text-sm font-bold text-[#7CD4A0]">
+              +{totalSpaceSaved.toFixed(1)}"
             </span>
           </div>
         </div>
 
         {/* Unbundling Mode Controller */}
-        <div className="bg-zinc-950 p-2.5 rounded-lg border border-zinc-800 space-y-1.5 font-mono">
+        <div className="bg-[#1B1B1B] p-2.5 rounded-xl border border-white/[0.05] space-y-2 font-mono">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="text-zinc-400 uppercase font-semibold flex items-center space-x-1">
-              <Sliders className="w-3 h-3 text-amber-400" />
+            <span className="text-[#9E9E9E] uppercase font-semibold flex items-center gap-1.5">
+              <Sliders className="w-3 h-3 text-[#F25623]" strokeWidth={1.75} />
               <span>Nesting Optimization Mode</span>
             </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-1 text-[10px]">
+          <div className="grid grid-cols-3 gap-1.5 text-[10px]">
             <button
+              type="button"
               onClick={() => {
                 const upd: LayoutSettings = {
                   ...layoutSettings,
@@ -199,19 +200,20 @@ export const ModificationTrackerPanel: React.FC<ModificationTrackerPanelProps> =
                 };
                 onChangeLayoutSettings(upd);
               }}
-              className={`py-1.5 px-2 rounded font-bold uppercase transition-all flex flex-col items-center justify-center text-center ${
+              className={`py-1.5 px-2 rounded-xl font-semibold transition-all flex flex-col items-center justify-center text-center cursor-pointer ${
                 layoutSettings.digitNestingMode === 'smart_unbundle' ||
                 (!layoutSettings.digitNestingMode && layoutSettings.splitDigitsForNesting)
-                  ? 'bg-amber-500 text-zinc-950 shadow-md font-extrabold'
-                  : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800'
+                  ? 'bg-[#F25623] text-white shadow-sm'
+                  : 'bg-[#262626] text-[#A8A8A8] hover:text-[#DEDEDE] border border-white/[0.05]'
               }`}
               title="Keeps double digits intact by default, and unbundles only when it fills an empty gap to save film."
             >
               <span>Smart Gap Fill</span>
-              <span className="text-[8px] opacity-80">(Recommended)</span>
+              <span className="text-[8px] opacity-85">(Recommended)</span>
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 const upd: LayoutSettings = {
                   ...layoutSettings,
@@ -220,18 +222,19 @@ export const ModificationTrackerPanel: React.FC<ModificationTrackerPanelProps> =
                 };
                 onChangeLayoutSettings(upd);
               }}
-              className={`py-1.5 px-2 rounded font-bold uppercase transition-all flex flex-col items-center justify-center text-center ${
+              className={`py-1.5 px-2 rounded-xl font-semibold transition-all flex flex-col items-center justify-center text-center cursor-pointer ${
                 layoutSettings.digitNestingMode === 'split_all'
-                  ? 'bg-cyan-500 text-zinc-950 shadow-md font-extrabold'
-                  : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800'
+                  ? 'bg-[#4D4D4D] text-white shadow-sm border border-white/15'
+                  : 'bg-[#262626] text-[#A8A8A8] hover:text-[#DEDEDE] border border-white/[0.05]'
               }`}
               title="Separates all double-digit numbers into independent single digits upfront for tightest nesting."
             >
               <span>Split All</span>
-              <span className="text-[8px] opacity-80">(Max Density)</span>
+              <span className="text-[8px] opacity-85">(Max Density)</span>
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 const upd: LayoutSettings = {
                   ...layoutSettings,
@@ -240,37 +243,38 @@ export const ModificationTrackerPanel: React.FC<ModificationTrackerPanelProps> =
                 };
                 onChangeLayoutSettings(upd);
               }}
-              className={`py-1.5 px-2 rounded font-bold uppercase transition-all flex flex-col items-center justify-center text-center ${
+              className={`py-1.5 px-2 rounded-xl font-semibold transition-all flex flex-col items-center justify-center text-center cursor-pointer ${
                 layoutSettings.digitNestingMode === 'intact'
-                  ? 'bg-zinc-700 text-white shadow-md font-extrabold'
-                  : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800'
+                  ? 'bg-[#4D4D4D] text-white shadow-sm border border-white/15'
+                  : 'bg-[#262626] text-[#A8A8A8] hover:text-[#DEDEDE] border border-white/[0.05]'
               }`}
               title="Locks double-digit numbers strictly together inside rigid bounding boxes."
             >
               <span>Keep Intact</span>
-              <span className="text-[8px] opacity-80">(No Split)</span>
+              <span className="text-[8px] opacity-85">(No Split)</span>
             </button>
           </div>
         </div>
       </div>
 
       {/* Search and Filters */}
-      <div className="flex items-center space-x-2">
+      <div className="flex items-center gap-2">
         <div className="relative flex-1">
-          <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-2.5" />
+          <Search className="w-3.5 h-3.5 text-[#8E8E8E] absolute left-3 top-2.5" strokeWidth={1.75} />
           <input
             type="text"
             placeholder="Search number or player..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-8 pr-3 py-1.5 bg-zinc-900 border border-zinc-800 rounded-lg text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-500 font-mono"
+            className="w-full pl-8 pr-3 py-2 bg-[#1B1B1B] border border-white/[0.06] rounded-xl text-xs text-[#DEDEDE] placeholder-[#777777] focus:outline-none focus:border-[#F25623]/60 font-mono"
           />
         </div>
 
         <select
           value={filterReason}
           onChange={(e) => setFilterReason(e.target.value)}
-          className="bg-zinc-900 border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs text-zinc-300 focus:outline-none font-mono"
+          title="Filter modifications by reason"
+          className="bg-[#1B1B1B] border border-white/[0.06] rounded-xl px-2.5 py-2 text-xs text-[#DEDEDE] focus:outline-none font-mono"
         >
           <option value="all">All Adjustments</option>
           <option value="shelf_end_fill">Shelf End Fills</option>
@@ -279,38 +283,39 @@ export const ModificationTrackerPanel: React.FC<ModificationTrackerPanelProps> =
           <option value="smart_name_split">Smart Name Splits</option>
           <option value="manual_name_ungroup">Ungrouped Names</option>
           <option value="interlock_7_pair">180° 7-Pairs</option>
-          <option value="interlock_ap_pair">180° A'-Pairs</option>
+          <option value="interlock_ap_pair">180° A&apos;-Pairs</option>
         </select>
       </div>
 
       {/* Log Entries List */}
       <div className="space-y-3 max-h-[480px] overflow-y-auto pr-1">
         {filteredLogs.length === 0 ? (
-          <div className="bg-zinc-900/50 border border-dashed border-zinc-800 rounded-xl p-6 text-center space-y-3">
-            <div className="w-10 h-10 rounded-full bg-zinc-800 flex items-center justify-center mx-auto text-zinc-500">
-              <CheckCircle2 className="w-5 h-5" />
+          <div className="bg-[#1B1B1B] border border-dashed border-white/[0.08] rounded-2xl p-6 text-center space-y-3">
+            <div className="w-10 h-10 rounded-2xl bg-[#2A2A2A] flex items-center justify-center mx-auto text-[#8E8E8E]">
+              <CheckCircle2 className="w-5 h-5" strokeWidth={1.75} />
             </div>
             <div>
-              <p className="text-xs font-semibold text-zinc-300 font-mono">
+              <p className="text-xs font-semibold text-[#DEDEDE]">
                 {searchTerm
                   ? 'No unbundled digits match your search filter'
                   : 'No unbundled double-digit modifications on this layout'}
               </p>
-              <p className="text-[11px] text-zinc-500 mt-1 font-mono">
+              <p className="text-[11px] text-[#8E8E8E] mt-1">
                 Double digits were either kept intact or fit naturally within roll width.
               </p>
             </div>
 
             {intactMultiDigitNumbers.length > 0 && (
-              <div className="pt-2 border-t border-zinc-800">
-                <span className="text-[10px] text-zinc-400 block mb-2 font-mono">
+              <div className="pt-2 border-t border-white/[0.06]">
+                <span className="text-[10px] text-[#9E9E9E] block mb-2 font-mono">
                   {intactMultiDigitNumbers.length} intact multi-digit numbers available to unbundle:
                 </span>
                 <button
+                  type="button"
                   onClick={onRePack}
-                  className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold uppercase font-mono rounded shadow flex items-center justify-center space-x-1.5 mx-auto transition-all"
+                  className="px-3.5 py-2 bg-[#F25623] hover:bg-[#FF6B3D] text-white text-xs font-semibold rounded-xl shadow-sm flex items-center justify-center gap-1.5 mx-auto transition-all cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.75} />
                   <span>Run Smart Unbundle Packing</span>
                 </button>
               </div>
@@ -326,30 +331,30 @@ export const ModificationTrackerPanel: React.FC<ModificationTrackerPanelProps> =
             return (
               <div
                 key={log.id}
-                className={`p-3.5 rounded-xl border transition-all space-y-2.5 ${
+                className={`p-3.5 rounded-2xl border transition-all space-y-2.5 ${
                   isCurrentlySelected
-                    ? 'bg-amber-950/40 border-amber-500/80 shadow-lg shadow-amber-950/30 ring-1 ring-amber-500/50'
-                    : 'bg-zinc-900 border-zinc-800 hover:border-zinc-700'
+                    ? 'bg-[#2C251C] border-[#F25623]/60 shadow-md'
+                    : 'bg-[#232323] border-white/[0.06] hover:border-white/[0.12]'
                 }`}
               >
                 {/* Top Row: Original Number + Player + Reason Tag */}
                 <div className="flex items-start justify-between">
-                  <div className="flex items-center space-x-2.5">
-                    <div className="px-2 py-1 rounded bg-zinc-950 border border-zinc-700 text-amber-400 font-extrabold text-sm font-mono tracking-wider">
+                  <div className="flex items-center gap-2.5">
+                    <div className="px-2.5 py-1 rounded-xl bg-[#171717] border border-white/[0.08] text-[#F25623] font-bold text-sm font-mono">
                       {log.entryType === 'name' ? log.originalNumber : `#${log.originalNumber}`}
                     </div>
                     <div>
-                      <div className="text-xs font-bold text-zinc-100 flex items-center space-x-1.5">
-                        <span>{log.customerName || 'Standard Order'}</span>
+                      <div className="text-xs font-semibold text-[#DEDEDE]">
+                        {log.customerName || 'Standard Order'}
                       </div>
-                      <span className="text-[10px] text-zinc-400 font-mono">
+                      <span className="text-[10px] text-[#8E8E8E] font-mono">
                         Order ID: {log.orderId}
                       </span>
                     </div>
                   </div>
 
                   <span
-                    className={`text-[9px] font-bold uppercase font-mono px-2 py-0.5 rounded border ${badge.bg}`}
+                    className={`text-[9px] font-semibold uppercase font-mono px-2 py-0.5 rounded-lg border ${badge.bg}`}
                     title={badge.desc}
                   >
                     {badge.label}
@@ -357,10 +362,10 @@ export const ModificationTrackerPanel: React.FC<ModificationTrackerPanelProps> =
                 </div>
 
                 {/* Relocated Parts/Digits Breakdown */}
-                <div className="bg-zinc-950/70 p-2.5 rounded-lg border border-zinc-800/80 space-y-1.5 font-mono text-[11px]">
-                  <div className="flex items-center justify-between text-[10px] text-zinc-400 font-bold uppercase border-b border-zinc-800 pb-1">
+                <div className="bg-[#191919] p-2.5 rounded-xl border border-white/[0.05] space-y-1.5 font-mono text-[11px]">
+                  <div className="flex items-center justify-between text-[10px] text-[#9E9E9E] font-semibold uppercase border-b border-white/[0.05] pb-1">
                     <span>{log.entryType === 'name' ? 'Split Name Parts' : log.entryType === 'interlock' ? 'Interlocked Pair' : 'Relocated Digits'}</span>
-                    <span className="text-emerald-400">
+                    <span className="text-[#7CD4A0]">
                       +{log.spaceSavedInches.toFixed(1)}" Width Saved
                     </span>
                   </div>
@@ -369,23 +374,23 @@ export const ModificationTrackerPanel: React.FC<ModificationTrackerPanelProps> =
                     {log.digits.map((digitLoc, dIdx) => (
                       <div
                         key={`${digitLoc.itemId}-${dIdx}`}
-                        className="bg-zinc-900/90 p-2 rounded border border-zinc-800 flex items-center justify-between"
+                        className="bg-[#242424] p-2 rounded-xl border border-white/[0.05] flex items-center justify-between"
                       >
-                        <div className="flex items-center space-x-1.5">
-                          <span className="w-5 h-5 rounded bg-amber-500/20 text-amber-300 font-extrabold flex items-center justify-center text-xs">
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-5 h-5 rounded-lg bg-[#E2B93B]/15 text-[#E8C468] font-bold flex items-center justify-center text-xs">
                             {digitLoc.digit}
                           </span>
                           <div>
-                            <span className="text-[10px] font-bold text-zinc-300 block">
+                            <span className="text-[10px] font-semibold text-[#DEDEDE] block">
                               Row #{digitLoc.shelfRowIndex}
                             </span>
-                            <span className="text-[9px] text-zinc-500">
+                            <span className="text-[9px] text-[#8E8E8E]">
                               X: {digitLoc.x.toFixed(1)}" · Y: {digitLoc.y.toFixed(1)}"
                             </span>
                           </div>
                         </div>
 
-                        <span className="text-[9px] text-zinc-400">
+                        <span className="text-[9px] text-[#9E9E9E]">
                           {digitLoc.width.toFixed(1)}"w
                         </span>
                       </div>
@@ -394,20 +399,21 @@ export const ModificationTrackerPanel: React.FC<ModificationTrackerPanelProps> =
                 </div>
 
                 {/* Actions: Locate on Canvas & Re-Merge */}
-                <div className="flex items-center space-x-2 pt-1">
+                <div className="flex items-center gap-2 pt-1">
                   <button
+                    type="button"
                     onClick={() => {
                       const itemIds = log.digits.map((d) => d.itemId);
                       onSelectItems(itemIds);
                     }}
-                    className={`flex-1 py-1.5 px-2.5 rounded text-xs font-bold font-mono uppercase transition-all flex items-center justify-center space-x-1.5 ${
+                    className={`flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold font-mono transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                       isCurrentlySelected
-                        ? 'bg-cyan-500 text-zinc-950 shadow'
-                        : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700'
+                        ? 'bg-[#F25623] text-white shadow-sm'
+                        : 'bg-[#353535] hover:bg-[#4D4D4D] text-[#DEDEDE] border border-white/[0.06]'
                     }`}
                     title="Highlight and focus these unbundled digits on the canvas"
                   >
-                    <Eye className="w-3.5 h-3.5 text-cyan-400" />
+                    <Eye className="w-3.5 h-3.5" strokeWidth={1.75} />
                     <span>
                       {isCurrentlySelected ? 'Selected on Canvas' : 'Locate on Canvas'}
                     </span>
@@ -415,11 +421,12 @@ export const ModificationTrackerPanel: React.FC<ModificationTrackerPanelProps> =
 
                   {log.reason !== 'interlock_7_pair' && log.reason !== 'interlock_ap_pair' && (
                     <button
+                      type="button"
                       onClick={() => onMergeDigits(log)}
-                      className="py-1.5 px-2.5 bg-zinc-800 hover:bg-emerald-600 hover:text-white text-zinc-300 text-xs font-bold font-mono uppercase rounded border border-zinc-700 transition-all flex items-center space-x-1"
+                      className="py-1.5 px-2.5 bg-[#353535] hover:bg-[#6FCF97]/25 hover:text-[#98E2B7] text-[#DEDEDE] text-xs font-semibold font-mono rounded-xl border border-white/[0.06] transition-all flex items-center gap-1 cursor-pointer"
                       title={log.entryType === 'name' ? 'Re-merge these letters/parts back into one grouped name' : 'Re-merge these digits back into a single compound number block'}
                     >
-                      <Link className="w-3.5 h-3.5" />
+                      <Link className="w-3.5 h-3.5" strokeWidth={1.75} />
                       <span>Re-Merge</span>
                     </button>
                   )}
@@ -431,10 +438,10 @@ export const ModificationTrackerPanel: React.FC<ModificationTrackerPanelProps> =
       </div>
 
       {/* Auxiliary Help Note */}
-      <div className="bg-zinc-900/40 p-3 rounded-lg border border-zinc-800 text-[10px] text-zinc-400 font-mono flex items-start space-x-2">
-        <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+      <div className="bg-[#1B1B1B] p-3 rounded-xl border border-white/[0.05] text-[10px] text-[#9E9E9E] flex items-start gap-2">
+        <Info className="w-4 h-4 text-[#E8C468] shrink-0 mt-0.5" strokeWidth={1.75} />
         <div>
-          <span className="text-zinc-200 font-bold block">
+          <span className="text-[#DEDEDE] font-semibold block">
             Automated Smart Void Packing
           </span>
           Unbundled digits are placed independently into DTF gap pockets to eliminate empty film voids. Re-merging or dragging them manually is fully supported at any time.

@@ -418,19 +418,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-8 shadow-2xl space-y-6">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+      <div className="bento-shell p-4 sm:p-6 lg:p-8 space-y-6">
         {/* Title */}
-        <div className="flex items-center justify-between pb-6 border-b border-zinc-800">
-          <div className="flex items-center space-x-3">
-            <div className="p-3 bg-red-600/10 text-red-500 border border-red-500/30 rounded-xl">
-              <Printer className="w-8 h-8" />
+        <div className="flex items-center justify-between pb-5 border-b border-white/[0.06]">
+          <div className="flex items-center gap-3.5">
+            <div className="p-3 bg-[#2E2E2E] text-[#F25623] border border-white/[0.08] rounded-2xl shadow-sm">
+              <Printer className="w-7 h-7" strokeWidth={1.75} />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-white uppercase tracking-wider">
+              <h1 className="text-lg sm:text-xl font-bold text-[#DEDEDE] tracking-tight">
                 High-Resolution DTF Export System
               </h1>
-              <p className="text-xs text-zinc-400 font-mono mt-0.5">
+              <p className="text-xs text-[#9E9E9E] mt-0.5">
                 Ready for professional Direct-to-Film RIP software at 300 DPI with 100% transparent background.
               </p>
             </div>
@@ -438,41 +438,41 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         </div>
 
         {/* Specs Overview */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 bg-zinc-950 p-5 rounded-lg border border-zinc-800 font-mono text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 bento-well p-5 font-mono tabular-nums text-xs">
           <div className="space-y-1">
-            <span className="text-zinc-500 text-[10px] uppercase">Roll Canvas Size</span>
+            <span className="text-[#8E8E8E] text-[10px] uppercase tracking-wider">Roll Canvas Size</span>
             <div className="text-white font-bold text-base">{rollWidthInches}" × {rollHeightInches}"</div>
-            <div className="text-zinc-500 text-[10px]">
+            <div className="text-[#8E8E8E] text-[11px]">
               {Math.round(rollWidthInches * 300).toLocaleString()} × {Math.round(rollHeightInches * 300).toLocaleString()} px (300 DPI)
             </div>
           </div>
 
           <div className="space-y-1">
-            <span className="text-zinc-500 text-[10px] uppercase">Est. Print Cost (Tk)</span>
-            <div className="text-emerald-400 font-bold text-base">{estimatedCostTk} Tk</div>
-            <div className="text-zinc-500 text-[10px]">
+            <span className="text-[#8E8E8E] text-[10px] uppercase tracking-wider">Est. Print Cost (Tk)</span>
+            <div className="text-[#7CD4A0] font-bold text-base">{estimatedCostTk} Tk</div>
+            <div className="text-[#8E8E8E] text-[11px]">
               Rate: {ratePer39InchesTk} Tk / 39" ({(ratePer39InchesTk / 39).toFixed(2)} Tk/in)
             </div>
           </div>
 
           <div className="space-y-1">
-            <span className="text-zinc-500 text-[10px] uppercase">Total Sheet Items</span>
-            <div className="text-red-400 font-bold text-base">
+            <span className="text-[#8E8E8E] text-[10px] uppercase tracking-wider">Total Sheet Items</span>
+            <div className="text-[#F25623] font-bold text-base">
               {metrics.totalNamesCount} Names + {metrics.totalNumbersCount} Numbers
             </div>
-            <div className="text-zinc-500 text-[10px]">{orders.length} Customer Orders</div>
+            <div className="text-[#8E8E8E] text-[11px]">{orders.length} Customer Orders</div>
           </div>
 
           <div className="space-y-1">
-            <span className="text-zinc-500 text-[10px] uppercase">
+            <span className="text-[#8E8E8E] text-[10px] uppercase tracking-wider">
               {lastExportDetails ? 'Downloaded PNG Size' : 'Film Efficiency'}
             </span>
             {lastExportDetails ? (
               <>
-                <div className="text-cyan-400 font-bold text-base">
+                <div className="text-[#DEDEDE] font-bold text-base">
                   {formatFileSizeMB(lastExportDetails.totalBytes)}
                 </div>
-                <div className="text-zinc-500 text-[10px]">
+                <div className="text-[#8E8E8E] text-[11px]">
                   {lastExportDetails.partCount === 1
                     ? 'Single 300 DPI PNG'
                     : `${lastExportDetails.partCount} Uncut PNG Parts`}
@@ -480,8 +480,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </>
             ) : (
               <>
-                <div className="text-emerald-400 font-bold text-base">{metrics.efficiencyPercentage}%</div>
-                <div className="text-zinc-500 text-[10px]">~{metrics.estimatedPrintTimeMinutes} Mins Print Time</div>
+                <div className="text-[#7CD4A0] font-bold text-base">{metrics.efficiencyPercentage}%</div>
+                <div className="text-[#8E8E8E] text-[11px]">~{metrics.estimatedPrintTimeMinutes} Mins Print Time</div>
               </>
             )}
           </div>
@@ -489,17 +489,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
         {/* Progress Bar during Rendering */}
         {rendering && (
-          <div className="bg-zinc-950 p-6 rounded-lg border border-red-500/30 space-y-3">
+          <div className="bento-well p-5 border border-[#F25623]/30 space-y-3">
             <div className="flex items-center justify-between text-xs font-mono">
-              <span className="text-red-400 font-bold flex items-center space-x-2">
-                <Sparkles className="w-4 h-4 animate-spin" />
+              <span className="text-[#F25623] font-semibold flex items-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.75} />
                 <span>{renderStatus}</span>
               </span>
-              <span className="text-white font-bold">{progress}%</span>
+              <span className="text-[#DEDEDE] font-bold tabular-nums">{progress}%</span>
             </div>
-            <div className="w-full bg-zinc-900 rounded-full h-3 overflow-hidden border border-zinc-800">
+            <div className="w-full bg-[#141414] rounded-full h-2.5 overflow-hidden border border-white/[0.06]">
               <div
-                className="bg-red-600 h-full transition-all duration-300 rounded-full"
+                className="bg-[#F25623] h-full transition-all duration-300 rounded-full"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -508,15 +508,15 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
         {/* Export Error Banner */}
         {exportError && (
-          <div className="bg-red-950/40 border border-red-500/40 p-4 rounded-lg flex items-center justify-between gap-3 text-red-300 text-xs font-mono">
-            <div className="flex items-center space-x-3">
-              <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
+          <div className="bg-[#EB5757]/10 border border-[#EB5757]/30 p-4 rounded-2xl flex items-center justify-between gap-3 text-[#F29B9B] text-xs font-mono">
+            <div className="flex items-center gap-3">
+              <AlertCircle className="w-5 h-5 text-[#EB5757] shrink-0" strokeWidth={1.75} />
               <span>{exportError}</span>
             </div>
             <button
               type="button"
               onClick={() => setExportError('')}
-              className="px-2 py-1 text-[10px] uppercase tracking-wider text-red-200 hover:text-white bg-red-900/40 hover:bg-red-900/70 rounded border border-red-500/30 shrink-0"
+              className="px-2.5 py-1 text-[11px] text-[#DEDEDE] hover:text-white bg-[#EB5757]/20 hover:bg-[#EB5757]/35 rounded-xl shrink-0 cursor-pointer"
             >
               Dismiss
             </button>
@@ -525,24 +525,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
         {/* Export Success Banner */}
         {exportSuccess && (
-          <div className="bg-emerald-950/40 border border-emerald-500/30 p-4 rounded-lg space-y-2.5 text-emerald-300 text-xs font-mono">
-            <div className="flex items-center space-x-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+          <div className="bg-[#6FCF97]/10 border border-[#6FCF97]/25 p-4 rounded-2xl space-y-3 text-[#98E2B7] text-xs font-mono">
+            <div className="flex items-center gap-3">
+              <CheckCircle2 className="w-5 h-5 text-[#7CD4A0] shrink-0" strokeWidth={1.75} />
               <span>{exportSuccess}</span>
             </div>
             {lastExportDetails && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-emerald-500/20 text-[11px]">
-                <div className="bg-zinc-950/80 px-3 py-2 rounded border border-emerald-500/20">
-                  <span className="text-zinc-400 block text-[10px] uppercase">Total Inches</span>
-                  <strong className="text-white">{lastExportDetails.totalInches}"</strong>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2.5 border-t border-[#6FCF97]/20 text-[11px]">
+                <div className="bg-[#1A1A1A] px-3.5 py-2.5 rounded-xl border border-white/[0.06]">
+                  <span className="text-[#8E8E8E] block text-[10px] uppercase">Total Inches</span>
+                  <strong className="text-[#DEDEDE]">{lastExportDetails.totalInches}"</strong>
                 </div>
-                <div className="bg-zinc-950/80 px-3 py-2 rounded border border-emerald-500/20">
-                  <span className="text-zinc-400 block text-[10px] uppercase">Estimated Cost</span>
-                  <strong className="text-emerald-400">{lastExportDetails.costTk} Tk</strong>
+                <div className="bg-[#1A1A1A] px-3.5 py-2.5 rounded-xl border border-white/[0.06]">
+                  <span className="text-[#8E8E8E] block text-[10px] uppercase">Estimated Cost</span>
+                  <strong className="text-[#7CD4A0]">{lastExportDetails.costTk} Tk</strong>
                 </div>
-                <div className="bg-zinc-950/80 px-3 py-2 rounded border border-emerald-500/20">
-                  <span className="text-zinc-400 block text-[10px] uppercase">File Size</span>
-                  <strong className="text-cyan-300">{formatFileSizeMB(lastExportDetails.totalBytes)}</strong>
+                <div className="bg-[#1A1A1A] px-3.5 py-2.5 rounded-xl border border-white/[0.06]">
+                  <span className="text-[#8E8E8E] block text-[10px] uppercase">File Size</span>
+                  <strong className="text-[#DEDEDE]">{formatFileSizeMB(lastExportDetails.totalBytes)}</strong>
                 </div>
               </div>
             )}
@@ -551,13 +551,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
         {/* Split 300 DPI Roll Parts Panel (Large Roll Exports) */}
         {splitRollParts.length > 1 && (
-          <div className="bg-zinc-950 p-5 rounded-xl border border-emerald-500/30 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-zinc-800">
+          <div className="bento-well p-5 border border-[#6FCF97]/25 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-white/[0.06]">
               <div>
-                <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                <h3 className="text-sm font-bold text-[#DEDEDE]">
                   {splitRollParts.length} Uncut 300 DPI Roll Parts Ready
                 </h3>
-                <p className="text-xs text-zinc-400 font-mono mt-0.5">
+                <p className="text-xs text-[#9E9E9E] mt-0.5">
                   Each part keeps full 300 DPI print quality and splits only on empty row gaps so no name or number is cut.
                 </p>
               </div>
@@ -565,16 +565,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 type="button"
                 disabled={rendering}
                 onClick={handleDownloadSplitPartsZip}
-                className="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center space-x-2 shrink-0"
+                title="Download all uncut parts in a ZIP archive"
+                className="py-2.5 px-4 bg-[#363636] hover:bg-[#4D4D4D] disabled:opacity-50 disabled:cursor-not-allowed text-[#DEDEDE] text-xs font-semibold rounded-xl border border-white/[0.08] transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer"
               >
                 {exportType === 'split-zip' ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                    <Loader2 className="w-4 h-4 animate-spin text-[#F25623]" strokeWidth={1.75} />
                     <span>Packaging Parts ZIP...</span>
                   </>
                 ) : (
                   <>
-                    <Archive className="w-4 h-4" />
+                    <Archive className="w-4 h-4 text-[#F25623]" strokeWidth={1.75} />
                     <span>Download All Parts (ZIP)</span>
                   </>
                 )}
@@ -585,21 +586,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               {splitRollParts.map((part) => (
                 <div
                   key={part.partNumber}
-                  className="bg-zinc-900/90 border border-zinc-800 rounded-lg p-3.5 flex flex-col justify-between gap-3 font-mono text-xs"
+                  className="bg-[#252525] border border-white/[0.06] rounded-2xl p-3.5 flex flex-col justify-between gap-3 font-mono text-xs"
                 >
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-white font-bold">
+                      <span className="text-[#DEDEDE] font-bold">
                         Part {part.partNumber} of {part.totalParts}
                       </span>
-                      <span className="text-emerald-400 text-[10px]">
+                      <span className="text-[#7CD4A0] text-[10px]">
                         {(part.blob.size / (1024 * 1024)).toFixed(1)} MB
                       </span>
                     </div>
-                    <div className="text-zinc-400 text-[11px]">
+                    <div className="text-[#A8A8A8] text-[11px]">
                       {part.widthInches}" × {part.heightInches}" @ 300 DPI
                     </div>
-                    <div className="text-zinc-500 text-[10px]">
+                    <div className="text-[#7F7F7F] text-[10px]">
                       {part.itemCount} items (Y: {part.startYInches}" – {part.endYInches}")
                     </div>
                   </div>
@@ -614,9 +615,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         setExportError(`Could not download ${part.filename}: ${err.message || 'Unknown error'}`);
                       }
                     }}
-                    className="w-full py-2 px-3 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-100 text-[11px] font-bold uppercase tracking-wider rounded border border-zinc-700 transition-colors flex items-center justify-center space-x-1.5"
+                    className="w-full py-2 px-3 bg-[#353535] hover:bg-[#4D4D4D] disabled:opacity-50 text-[#DEDEDE] text-[11px] font-semibold rounded-xl border border-white/[0.06] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5 text-red-400" />
+                    <Download className="w-3.5 h-3.5 text-[#F25623]" strokeWidth={1.75} />
                     <span>Download PNG</span>
                   </button>
                 </div>
@@ -626,54 +627,56 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         )}
 
         {/* Action Export Buttons Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 pt-4">
-          {/* PNG Export */}
-          <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 hover:border-zinc-700 transition-all flex flex-col justify-between space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+          {/* PNG Export (Primary #F25623 Action) */}
+          <div className="bento-card p-5 flex flex-col justify-between space-y-4">
             <div className="space-y-3">
-              <div className="p-3 bg-red-600/10 text-red-400 border border-red-500/30 rounded-lg w-fit">
-                <FileImage className="w-6 h-6" />
+              <div className="p-3 bg-[#F25623]/15 text-[#F25623] border border-[#F25623]/25 rounded-2xl w-fit">
+                <FileImage className="w-6 h-6" strokeWidth={1.75} />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white uppercase tracking-wider">300 DPI Roll PNG</h3>
-                <p className="text-xs text-zinc-400 font-mono mt-1">
+                <h3 className="text-sm font-bold text-[#DEDEDE]">300 DPI Roll PNG</h3>
+                <p className="text-xs text-[#9E9E9E] mt-1 leading-relaxed">
                   Single continuous {rollWidthInches}" transparent PNG at 300 DPI ({Math.round(rollWidthInches * 300).toLocaleString()} px wide). Fast render up to {getSafeSingleCanvasMaxInches(rollWidthInches, 300)}" and automatic strip streaming for longer rolls (390"+) — no splitting.
                 </p>
               </div>
 
-              <div className="bg-zinc-900/80 border border-zinc-800 rounded-lg p-2.5 font-mono text-[10px] space-y-1">
+              <div className="bg-[#1B1B1B] border border-white/[0.06] rounded-2xl p-3 font-mono tabular-nums text-[10px] space-y-1.5">
                 <div className="flex justify-between">
-                  <span className="text-zinc-400">Total Length:</span>
-                  <strong className="text-white">{rollHeightInches}"</strong>
+                  <span className="text-[#8E8E8E]">Total Length:</span>
+                  <strong className="text-[#DEDEDE]">{rollHeightInches}"</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-zinc-400">Cost ({ratePer39InchesTk} Tk/39"):</span>
-                  <strong className="text-emerald-400">{estimatedCostTk} Tk</strong>
+                  <span className="text-[#8E8E8E]">Cost ({ratePer39InchesTk} Tk/39"):</span>
+                  <strong className="text-[#7CD4A0]">{estimatedCostTk} Tk</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-zinc-400">File Size:</span>
-                  <strong className="text-cyan-300">
+                  <span className="text-[#8E8E8E]">File Size:</span>
+                  <strong className="text-[#DEDEDE]">
                     {lastExportDetails ? formatFileSizeMB(lastExportDetails.totalBytes) : 'Calculated on export'}
                   </strong>
                 </div>
-                <div className="pt-1 border-t border-zinc-800 text-zinc-500 truncate" title={`${exportBaseFilename}.png`}>
+                <div className="pt-1.5 border-t border-white/[0.06] text-[#7F7F7F] truncate" title={`${exportBaseFilename}.png`}>
                   {exportBaseFilename}.png
                 </div>
               </div>
             </div>
 
             <button
+              type="button"
               disabled={rendering || canvasItems.length === 0}
               onClick={handleExportPNG}
-              className="w-full py-3 px-4 bg-red-600 hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold uppercase tracking-wider rounded-lg shadow-lg shadow-red-900/20 transition-all flex items-center justify-center space-x-2"
+              title="Download single transparent 300 DPI Roll PNG"
+              className="w-full py-3 px-4 bg-[#F25623] hover:bg-[#FF6B3D] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-2xl shadow-sm transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
             >
               {exportType === 'png' ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-white" />
+                  <Loader2 className="w-4 h-4 animate-spin text-white" strokeWidth={1.75} />
                   <span>Processing Roll PNG...</span>
                 </>
               ) : (
                 <>
-                  <Download className="w-4 h-4" />
+                  <Download className="w-4 h-4" strokeWidth={1.75} />
                   <span>Download Roll PNG</span>
                 </>
               )}
@@ -681,30 +684,32 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </div>
 
           {/* Bulk Individual PNG Assets ZIP Package */}
-          <div className="bg-zinc-950 p-6 rounded-xl border border-rose-500/30 hover:border-rose-500/50 transition-all flex flex-col justify-between space-y-4">
+          <div className="bento-card p-5 flex flex-col justify-between space-y-4">
             <div>
-              <div className="p-3 bg-rose-500/10 text-rose-400 border border-rose-500/30 rounded-lg w-fit mb-3">
-                <Archive className="w-6 h-6" />
+              <div className="p-3 bg-[#363636] text-[#DEDEDE] border border-white/[0.06] rounded-2xl w-fit mb-3">
+                <Archive className="w-6 h-6" strokeWidth={1.75} />
               </div>
-              <h3 className="text-sm font-bold text-white uppercase tracking-wider">Bulk Individual PNG Assets (ZIP)</h3>
-              <p className="text-xs text-zinc-400 font-mono mt-1">
+              <h3 className="text-sm font-bold text-[#DEDEDE]">Bulk Individual PNG Assets (ZIP)</h3>
+              <p className="text-xs text-[#9E9E9E] mt-1 leading-relaxed">
                 Optimized chunked export generating individual 300 DPI transparent PNG files for all {canvasItems.length} items in a ZIP package.
               </p>
             </div>
 
             <button
+              type="button"
               disabled={rendering || canvasItems.length === 0}
               onClick={handleExportIndividualZip}
-              className="w-full py-3 px-4 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold uppercase tracking-wider rounded-lg shadow-lg shadow-rose-900/20 transition-all flex items-center justify-center space-x-2"
+              title="Download individual transparent PNGs packaged as a ZIP archive"
+              className="w-full py-3 px-4 bg-[#383838] hover:bg-[#4D4D4D] disabled:opacity-50 disabled:cursor-not-allowed text-[#DEDEDE] border border-white/[0.08] text-xs font-semibold rounded-2xl transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
             >
               {exportType === 'zip' ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-white" />
+                  <Loader2 className="w-4 h-4 animate-spin text-[#F25623]" strokeWidth={1.75} />
                   <span>Packaging Assets ZIP...</span>
                 </>
               ) : (
                 <>
-                  <Download className="w-4 h-4" />
+                  <Download className="w-4 h-4 text-[#F25623]" strokeWidth={1.75} />
                   <span>Download Assets ZIP</span>
                 </>
               )}
@@ -712,30 +717,32 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </div>
 
           {/* PDF Export */}
-          <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 hover:border-zinc-700 transition-all flex flex-col justify-between space-y-4">
+          <div className="bento-card p-5 flex flex-col justify-between space-y-4">
             <div>
-              <div className="p-3 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded-lg w-fit mb-3">
-                <FileText className="w-6 h-6" />
+              <div className="p-3 bg-[#6FCF97]/12 text-[#7CD4A0] border border-[#6FCF97]/25 rounded-2xl w-fit mb-3">
+                <FileText className="w-6 h-6" strokeWidth={1.75} />
               </div>
-              <h3 className="text-sm font-bold text-white uppercase tracking-wider">Vector Printable PDF</h3>
-              <p className="text-xs text-zinc-400 font-mono mt-1">
+              <h3 className="text-sm font-bold text-[#DEDEDE]">Vector Printable PDF</h3>
+              <p className="text-xs text-[#9E9E9E] mt-1 leading-relaxed">
                 High-resolution continuous {rollWidthInches}" wide PDF document mapped precisely to physical print dimensions.
               </p>
             </div>
 
             <button
+              type="button"
               disabled={rendering || canvasItems.length === 0}
               onClick={handleExportPDF}
-              className="w-full py-3 px-4 bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-200 border border-zinc-800 text-xs font-bold uppercase tracking-wider rounded-lg transition-all flex items-center justify-center space-x-2"
+              title="Download printable PDF document"
+              className="w-full py-3 px-4 bg-[#383838] hover:bg-[#4D4D4D] disabled:opacity-50 disabled:cursor-not-allowed text-[#DEDEDE] border border-white/[0.08] text-xs font-semibold rounded-2xl transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
             >
               {exportType === 'pdf' ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+                  <Loader2 className="w-4 h-4 animate-spin text-[#7CD4A0]" strokeWidth={1.75} />
                   <span>Processing PDF...</span>
                 </>
               ) : (
                 <>
-                  <Download className="w-4 h-4 text-emerald-400" />
+                  <Download className="w-4 h-4 text-[#7CD4A0]" strokeWidth={1.75} />
                   <span>Download PDF</span>
                 </>
               )}
@@ -743,22 +750,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </div>
 
           {/* Job Manifest Slip */}
-          <div className="bg-zinc-950 p-6 rounded-xl border border-zinc-800 hover:border-zinc-700 transition-all flex flex-col justify-between space-y-4">
+          <div className="bento-card p-5 flex flex-col justify-between space-y-4">
             <div>
-              <div className="p-3 bg-zinc-900 text-zinc-300 border border-zinc-800 rounded-lg w-fit mb-3">
-                <Scissors className="w-6 h-6 text-red-400" />
+              <div className="p-3 bg-[#363636] text-[#DEDEDE] border border-white/[0.06] rounded-2xl w-fit mb-3">
+                <Scissors className="w-6 h-6" strokeWidth={1.75} />
               </div>
-              <h3 className="text-sm font-bold text-white uppercase tracking-wider">Production Sorting Slip</h3>
-              <p className="text-xs text-zinc-400 font-mono mt-1">
+              <h3 className="text-sm font-bold text-[#DEDEDE]">Production Sorting Slip</h3>
+              <p className="text-xs text-[#9E9E9E] mt-1 leading-relaxed">
                 Printable order list with roll coordinates for cutters and warehouse sorting staff.
               </p>
             </div>
 
             <button
+              type="button"
               onClick={handleExportJobSummary}
-              className="w-full py-3 px-4 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 text-xs font-bold uppercase tracking-wider rounded-lg border border-zinc-800 transition-all flex items-center justify-center space-x-2"
+              title="Print sorting manifest slip with roll coordinates"
+              className="w-full py-3 px-4 bg-[#383838] hover:bg-[#4D4D4D] text-[#DEDEDE] text-xs font-semibold rounded-2xl border border-white/[0.08] transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]"
             >
-              <Printer className="w-4 h-4 text-red-400" />
+              <Printer className="w-4 h-4 text-[#DEDEDE]" strokeWidth={1.75} />
               <span>Print Sorting Manifest</span>
             </button>
           </div>

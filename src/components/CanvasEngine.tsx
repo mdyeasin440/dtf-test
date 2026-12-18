@@ -913,24 +913,24 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // 1. Fill entire workspace with Illustrator pasteboard gray (#535353)
-    ctx.fillStyle = '#535353';
+    // 1. Fill entire workspace with soft studio charcoal (#1E1E1E)
+    ctx.fillStyle = '#1E1E1E';
     ctx.fillRect(0, 0, canvasWidthPx, canvasHeightPx);
 
     // Left & Right Pasteboard text watermark labels
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.font = '900 11px monospace';
+    ctx.fillStyle = 'rgba(222, 222, 222, 0.16)';
+    ctx.font = `700 ${Math.max(8, Math.round(9 * Math.min(1.15, zoom)))}px "JetBrains Mono", monospace`;
     ctx.textAlign = 'center';
 
     const leftPasteboardCenterPx = (PASTEBOARD_MARGIN_X / 2) * pixelsPerInch;
     const rightPasteboardCenterPx = (PASTEBOARD_MARGIN_X + rollWidthInches + PASTEBOARD_MARGIN_X / 2) * pixelsPerInch;
 
-    ctx.fillText('PASTEBOARD (PARKED ELEMENTS)', leftPasteboardCenterPx, 22);
-    ctx.fillText('PASTEBOARD (PARKED ELEMENTS)', rightPasteboardCenterPx, 22);
+    ctx.fillText('PARKED PASTEBOARD', leftPasteboardCenterPx, 22);
+    ctx.fillText('PARKED PASTEBOARD', rightPasteboardCenterPx, 22);
     ctx.restore();
 
-    // 2. Draw 39" Active Printable Sheet Artboard
+    // 2. Draw Active Printable Sheet Artboard
     const artboardXPx = PASTEBOARD_MARGIN_X * pixelsPerInch;
     const artboardYPx = PASTEBOARD_MARGIN_Y * pixelsPerInch;
     const artboardWPx = rollWidthInches * pixelsPerInch;
@@ -938,25 +938,27 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
     // Artboard Drop Shadow
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
-    ctx.shadowBlur = 24;
-    ctx.shadowOffsetY = 8;
-    ctx.fillStyle = '#606060';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    ctx.shadowBlur = 28;
+    ctx.shadowOffsetY = 10;
+    ctx.fillStyle = '#565656';
     ctx.fillRect(artboardXPx, artboardYPx, artboardWPx, artboardHPx);
     ctx.restore();
 
-    // Outer 39" Artboard Printable Sheet Edge Border
-    ctx.strokeStyle = '#dc2626';
-    ctx.lineWidth = 2.5;
+    // Outer Artboard Printable Sheet Edge Border (#F25623)
+    ctx.strokeStyle = '#F25623';
+    ctx.lineWidth = 2;
     ctx.strokeRect(artboardXPx, artboardYPx, artboardWPx, artboardHPx);
 
-    // Artboard Sheet Title Badge
+    // Artboard Sheet Title Badge (rounded top pill tab)
     ctx.save();
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(artboardXPx, artboardYPx - 20, 200, 20);
+    ctx.fillStyle = '#F25623';
+    ctx.beginPath();
+    ctx.roundRect(artboardXPx, artboardYPx - 22, 208, 22, [8, 8, 0, 0]);
+    ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 10px monospace';
-    ctx.fillText(` ${rollWidthInches.toFixed(1)}" ACTIVE PRINT SHEET`, artboardXPx + 6, artboardYPx - 6);
+    ctx.font = '800 10px "JetBrains Mono", monospace';
+    ctx.fillText(`${rollWidthInches.toFixed(1)}" ACTIVE PRINT SHEET`, artboardXPx + 10, artboardYPx - 7);
     ctx.restore();
 
     // 3. Render Canvas Items inside Artboard coordinate system
@@ -964,7 +966,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     ctx.translate(artboardXPx, artboardYPx);
 
     canvasItems.forEach((item) => {
-      // Check if item is parked on the pasteboard outside 39" active printable sheet
+      // Check if item is parked on the pasteboard outside active printable sheet
       const itemBBox = getItemBoundingBox(item);
       const isOutside = itemBBox.x < 0 || itemBBox.x + itemBBox.width > rollWidthInches || itemBBox.y < 0;
 
@@ -976,19 +978,19 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
         hoveredHandle: selectedItemIds.length === 1 && selectedItemIds.includes(item.id) ? hoveredHandle : null,
       });
 
-      // Render Amber Parked Tag for Pasteboard items
+      // Render Soft Amber Parked Tag for Pasteboard items
       if (isOutside) {
         const itemXPx = item.x * pixelsPerInch;
         const itemYPx = item.y * pixelsPerInch;
 
         ctx.save();
-        ctx.strokeStyle = '#eab308';
+        ctx.strokeStyle = '#E8C468';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([4, 3]);
         ctx.strokeRect(itemXPx - 2, itemYPx - 2, item.width * pixelsPerInch + 4, item.height * pixelsPerInch + 4);
 
-        ctx.fillStyle = '#eab308';
-        ctx.font = '800 9px monospace';
+        ctx.fillStyle = '#E8C468';
+        ctx.font = '700 9px "JetBrains Mono", monospace';
         ctx.fillText('PARKED ON PASTEBOARD (NON-PRINTING)', itemXPx, Math.max(10, itemYPx - 4));
         ctx.restore();
       }
@@ -2850,18 +2852,18 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     ];
 
     return (
-      <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-2">
+      <div className="bento-well p-3 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[10px] uppercase font-bold truncate font-mono">
             {hoveredAlignLabel ? (
-              <span className="text-cyan-400">{hoveredAlignLabel}</span>
+              <span className="text-[#FF8C66]">{hoveredAlignLabel}</span>
             ) : (
-              <span className="text-zinc-400">Align Objects:</span>
+              <span className="text-[#9E9E9E]">Align Objects:</span>
             )}
           </span>
 
           {/* Illustrator-style Align To Mode Selector */}
-          <div className="flex items-center bg-zinc-900 p-0.5 rounded border border-zinc-800 shrink-0 font-mono">
+          <div className="flex items-center bg-[#171717] p-0.5 rounded-xl border border-white/[0.06] shrink-0 font-mono">
             <button
               type="button"
               disabled={!canAlignSelection}
@@ -2871,12 +2873,12 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                   ? 'Align selected objects to each other'
                   : 'Select 2 or more objects to align to selection'
               }
-              className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase transition-colors ${
+              className={`px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase transition-colors ${
                 !canAlignSelection
-                  ? 'text-zinc-600 cursor-not-allowed'
+                  ? 'text-[#555555] cursor-not-allowed'
                   : effectiveMode === 'selection'
-                  ? 'bg-cyan-500 text-zinc-950 shadow'
-                  : 'text-zinc-400 hover:text-white cursor-pointer'
+                  ? 'bg-[#F25623] text-white shadow-sm'
+                  : 'text-[#9E9E9E] hover:text-[#DEDEDE] cursor-pointer'
               }`}
             >
               Selection
@@ -2885,10 +2887,10 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
               type="button"
               onClick={() => setAlignTargetMode('sheet')}
               title={`Align object(s) to the ${rollWidthInches}" Print Sheet bounds`}
-              className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase transition-colors cursor-pointer ${
+              className={`px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase transition-colors cursor-pointer ${
                 effectiveMode === 'sheet'
-                  ? 'bg-red-600 text-white shadow'
-                  : 'text-zinc-400 hover:text-white'
+                  ? 'bg-[#F25623] text-white shadow-sm'
+                  : 'text-[#9E9E9E] hover:text-[#DEDEDE]'
               }`}
             >
               Sheet
@@ -2897,7 +2899,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
         </div>
 
         <div
-          className="grid grid-cols-6 gap-1"
+          className="grid grid-cols-6 gap-1.5"
           onMouseLeave={() => setHoveredAlignLabel(null)}
         >
           {alignButtons.map((btn) => (
@@ -2908,7 +2910,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
               onMouseEnter={() => setHoveredAlignLabel(btn.label)}
               onFocus={() => setHoveredAlignLabel(btn.label)}
               onBlur={() => setHoveredAlignLabel(null)}
-              className="p-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-cyan-500/50 rounded flex items-center justify-center text-zinc-300 hover:text-white active:scale-95 transition-all cursor-pointer"
+              className="p-2 bg-[#252525] hover:bg-[#3A3A3A] border border-white/[0.06] hover:border-[#F25623]/40 rounded-xl flex items-center justify-center text-[#DEDEDE] hover:text-white active:scale-95 transition-all cursor-pointer"
               title={`${btn.label} (${effectiveMode === 'sheet' ? 'Align to Sheet' : 'Align to Selection'})`}
               aria-label={btn.label}
             >
@@ -3558,23 +3560,23 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     <div
       className={
         isFullScreen
-          ? 'fixed inset-0 z-50 bg-zinc-950 flex flex-col p-1.5 sm:p-2 gap-1.5 overflow-hidden'
-          : 'w-full max-w-none mx-auto px-2 sm:px-3 lg:px-4 py-2 overflow-x-clip'
+          ? 'fixed inset-0 z-50 bg-[#171717] flex flex-col p-2 gap-2 overflow-hidden'
+          : 'w-full max-w-none mx-auto px-2 sm:px-3 lg:px-4 py-2.5 overflow-x-clip'
       }
     >
       {/* Compact Top Toolbar (Normal & Full-Screen Essential Controls) */}
       {isFullScreen ? (
-        <div className="bg-zinc-900 rounded-lg border border-zinc-800 px-2.5 py-1.5 shadow-xl flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+        <div className="bento-card px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="flex items-center space-x-1 bg-zinc-950 p-0.5 rounded border border-zinc-800 font-mono text-[11px]">
-              <Ruler className="w-3.5 h-3.5 text-red-400 shrink-0 ml-1" />
+            <div className="flex items-center space-x-1 bg-[#1B1B1B] p-1 rounded-xl border border-white/[0.06] font-mono text-[11px]">
+              <Ruler className="w-3.5 h-3.5 text-[#F25623] shrink-0 ml-1" strokeWidth={1.75} />
               <button
                 type="button"
                 onClick={() => handleRollWidthChange(23.0)}
-                className={`px-2 py-0.5 rounded font-bold uppercase transition-all ${
+                className={`px-2.5 py-0.5 rounded-lg font-bold uppercase transition-all cursor-pointer ${
                   rollWidthInches === 23.0
-                    ? 'bg-red-600 text-white shadow'
-                    : 'text-zinc-400 hover:text-white'
+                    ? 'bg-[#F25623] text-white shadow-sm'
+                    : 'text-[#9E9E9E] hover:text-[#DEDEDE]'
                 }`}
                 title="23-inch Standard DTF Roll (60cm)"
               >
@@ -3583,10 +3585,10 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
               <button
                 type="button"
                 onClick={() => handleRollWidthChange(39.0)}
-                className={`px-2 py-0.5 rounded font-bold uppercase transition-all ${
+                className={`px-2.5 py-0.5 rounded-lg font-bold uppercase transition-all cursor-pointer ${
                   rollWidthInches === 39.0
-                    ? 'bg-red-600 text-white shadow'
-                    : 'text-zinc-400 hover:text-white'
+                    ? 'bg-[#F25623] text-white shadow-sm'
+                    : 'text-[#9E9E9E] hover:text-[#DEDEDE]'
                 }`}
                 title="39-inch Wide DTF Roll (100cm)"
               >
@@ -3598,14 +3600,14 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
               type="button"
               onClick={handleUndo}
               disabled={historyIndex <= 0}
-              className={`px-2 py-1 rounded text-[11px] font-mono font-bold flex items-center space-x-1 border ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-mono font-semibold flex items-center gap-1.5 border transition-colors ${
                 historyIndex > 0
-                  ? 'bg-zinc-950 text-zinc-100 border-zinc-700 hover:bg-zinc-800'
-                  : 'bg-zinc-950 text-zinc-600 border-zinc-900 opacity-50 cursor-not-allowed'
+                  ? 'bg-[#2E2E2E] text-[#DEDEDE] border-white/[0.08] hover:bg-[#3D3D3D] cursor-pointer'
+                  : 'bg-[#1B1B1B] text-[#555555] border-white/[0.04] opacity-50 cursor-not-allowed'
               }`}
               title="Undo (Ctrl+Z)"
             >
-              <Undo2 className="w-3.5 h-3.5 text-cyan-400" />
+              <Undo2 className="w-3.5 h-3.5 text-[#DEDEDE]" strokeWidth={1.75} />
               <span className="hidden sm:inline">Undo</span>
             </button>
 
@@ -3613,49 +3615,52 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
               type="button"
               onClick={handleRedo}
               disabled={historyIndex >= history.length - 1}
-              className={`px-2 py-1 rounded text-[11px] font-mono font-bold flex items-center space-x-1 border ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-mono font-semibold flex items-center gap-1.5 border transition-colors ${
                 historyIndex < history.length - 1
-                  ? 'bg-zinc-950 text-zinc-100 border-zinc-700 hover:bg-zinc-800'
-                  : 'bg-zinc-950 text-zinc-600 border-zinc-900 opacity-50 cursor-not-allowed'
+                  ? 'bg-[#2E2E2E] text-[#DEDEDE] border-white/[0.08] hover:bg-[#3D3D3D] cursor-pointer'
+                  : 'bg-[#1B1B1B] text-[#555555] border-white/[0.04] opacity-50 cursor-not-allowed'
               }`}
               title="Redo (Ctrl+Shift+Z)"
             >
-              <Redo2 className="w-3.5 h-3.5 text-cyan-400" />
+              <Redo2 className="w-3.5 h-3.5 text-[#DEDEDE]" strokeWidth={1.75} />
               <span className="hidden sm:inline">Redo</span>
             </button>
 
             <button
               type="button"
               onClick={openAddModal}
-              className="flex items-center space-x-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold uppercase rounded transition-all cursor-pointer"
+              title="Add New Name or Number onto Sheet"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#353535] hover:bg-[#464646] border border-[#6FCF97]/30 text-[#DEDEDE] text-[11px] font-semibold rounded-xl transition-all cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5 text-[#7CD4A0]" strokeWidth={1.75} />
               <span>Add</span>
             </button>
 
             <button
               type="button"
               onClick={() => setLayoutSettings({ ...layoutSettings, showCutLines: !layoutSettings.showCutLines })}
-              className={`flex items-center space-x-1 text-[11px] font-semibold uppercase px-2 py-1 rounded border transition-all ${
+              title="Toggle Cut Boundary Preview Guides"
+              className={`flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer ${
                 layoutSettings.showCutLines
-                  ? 'bg-red-600/20 text-red-400 border-red-500/30'
-                  : 'bg-zinc-950 text-zinc-400 border-zinc-800'
+                  ? 'bg-[#F25623]/15 text-[#FF8C66] border-[#F25623]/35'
+                  : 'bg-[#1B1B1B] text-[#9E9E9E] border-white/[0.06] hover:text-[#DEDEDE]'
               }`}
             >
-              <Scissors className="w-3.5 h-3.5" />
+              <Scissors className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span className="hidden sm:inline">Cut Lines</span>
             </button>
 
             <button
               type="button"
               onClick={handleRePack}
-              className="flex items-center space-x-1 px-2.5 py-1 bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold uppercase rounded transition-all"
+              title="Re-Nest All Orders Tightly on Sheet"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#F25623] hover:bg-[#E04A19] text-white text-[11px] font-semibold rounded-xl shadow-sm transition-all cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
+              <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span className="hidden sm:inline">Re-Nest</span>
             </button>
 
-            <span className="hidden xl:inline-flex items-center gap-1.5 text-[10px] font-mono text-zinc-400 bg-zinc-950 px-2 py-1 rounded border border-zinc-800">
+            <span className="hidden xl:inline-flex items-center gap-1.5 text-[10px] font-mono text-[#8E8E8E] bg-[#1B1B1B] px-2.5 py-1.5 rounded-xl border border-white/[0.05]">
               <span>Ctrl+Scroll: Zoom</span>
               <span>•</span>
               <span>Space+Drag: Pan</span>
@@ -3664,33 +3669,33 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
           <div className="flex items-center gap-1.5 flex-wrap">
             {/* Zoom Controls */}
-            <div className="flex items-center space-x-1 bg-zinc-950 px-1 py-0.5 rounded border border-zinc-800">
+            <div className="flex items-center gap-1 bg-[#1B1B1B] px-1.5 py-1 rounded-xl border border-white/[0.06]">
               <button
                 type="button"
                 onClick={() => applyZoomAtViewportPoint(zoomRef.current - 0.15)}
-                className="p-1 text-zinc-400 hover:text-white rounded hover:bg-zinc-800"
+                className="p-1 text-[#9E9E9E] hover:text-white rounded-lg hover:bg-[#353535] cursor-pointer"
                 title="Zoom Out"
               >
-                <ZoomOut className="w-3.5 h-3.5" />
+                <ZoomOut className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
-              <span className="text-[11px] font-mono text-zinc-200 px-1 min-w-[38px] text-center">
+              <span className="text-[11px] font-mono text-[#DEDEDE] px-1.5 min-w-[40px] text-center">
                 {Math.round(zoom * 100)}%
               </span>
               <button
                 type="button"
                 onClick={() => applyZoomAtViewportPoint(zoomRef.current + 0.15)}
-                className="p-1 text-zinc-400 hover:text-white rounded hover:bg-zinc-800"
+                className="p-1 text-[#9E9E9E] hover:text-white rounded-lg hover:bg-[#353535] cursor-pointer"
                 title="Zoom In"
               >
-                <ZoomIn className="w-3.5 h-3.5" />
+                <ZoomIn className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
               <button
                 type="button"
                 onClick={fitSheetToScreen}
-                className="flex items-center space-x-1 px-2 py-1 text-[10px] font-mono font-bold uppercase text-cyan-300 hover:text-white bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded"
+                className="flex items-center gap-1 px-2 py-1 text-[10px] font-mono font-semibold text-[#DEDEDE] hover:text-white bg-[#2E2E2E] hover:bg-[#404040] border border-white/[0.08] rounded-lg cursor-pointer"
                 title="Fit to screen (Ctrl+0)"
               >
-                <Maximize2 className="w-3 h-3" />
+                <Maximize2 className="w-3 h-3 text-[#F25623]" strokeWidth={1.75} />
                 <span>Fit to Screen</span>
               </button>
             </div>
@@ -3698,43 +3703,43 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             <button
               type="button"
               onClick={() => setIsRightPanelOpen((v) => !v)}
-              className={`flex items-center space-x-1 px-2.5 py-1 rounded text-[11px] font-mono font-bold uppercase border transition-all ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-mono font-semibold border transition-all cursor-pointer ${
                 isRightPanelOpen
-                  ? 'bg-zinc-800 text-white border-zinc-600'
-                  : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-cyan-500/40'
+                  ? 'bg-[#383838] text-[#DEDEDE] border-white/[0.12]'
+                  : 'bg-[#1B1B1B] text-[#BDBDBD] border-white/[0.06] hover:bg-[#2E2E2E]'
               }`}
               title={isRightPanelOpen ? 'Hide Inspector Panel' : 'Show Inspector Panel'}
             >
-              {isRightPanelOpen ? <PanelRightClose className="w-3.5 h-3.5 text-cyan-400" /> : <PanelRightOpen className="w-3.5 h-3.5 text-cyan-400" />}
+              {isRightPanelOpen ? <PanelRightClose className="w-3.5 h-3.5 text-[#F25623]" strokeWidth={1.75} /> : <PanelRightOpen className="w-3.5 h-3.5 text-[#F25623]" strokeWidth={1.75} />}
               <span>{isRightPanelOpen ? 'Hide Panel' : 'Show Panel'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setIsFullScreen(false)}
-              className="flex items-center space-x-1 px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-zinc-950 text-[11px] font-extrabold uppercase rounded transition-all"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#E2B93B] hover:bg-[#EAC554] text-[#171717] text-[11px] font-bold rounded-xl transition-all cursor-pointer"
               title="Exit Full Screen (Esc)"
             >
-              <Minimize2 className="w-3.5 h-3.5" />
+              <Minimize2 className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>Exit Full Screen</span>
             </button>
           </div>
         </div>
       ) : (
-        <div className="bg-zinc-900 rounded-xl border border-zinc-800 px-2.5 py-1.5 mb-2 shadow-xl flex flex-wrap items-center justify-between gap-1.5">
+        <div className="bento-card px-3 py-2 mb-2.5 flex flex-wrap items-center justify-between gap-2">
           {/* Compact Roll & Nesting Controls */}
           <div className="flex flex-wrap items-center gap-1.5 max-w-full">
             {/* Roll Width Selector (23" standard vs 39" wide) */}
-            <div className="flex items-center space-x-1 bg-zinc-950 p-0.5 rounded border border-zinc-800 font-mono text-[11px]">
-              <Ruler className="w-3.5 h-3.5 text-red-400 shrink-0 ml-1.5" />
-              <span className="text-[10px] text-zinc-400 uppercase mr-0.5 hidden xs:inline">Roll:</span>
+            <div className="flex items-center gap-1 bg-[#1B1B1B] p-1 rounded-xl border border-white/[0.06] font-mono text-[11px]">
+              <Ruler className="w-3.5 h-3.5 text-[#F25623] shrink-0 ml-1" strokeWidth={1.75} />
+              <span className="text-[10px] text-[#9E9E9E] uppercase mr-0.5 hidden xs:inline">Roll:</span>
               <button
                 type="button"
                 onClick={() => handleRollWidthChange(23.0)}
-                className={`px-2.5 py-1 rounded font-bold uppercase transition-all ${
+                className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
                   rollWidthInches === 23.0
-                    ? 'bg-red-600 text-white shadow'
-                    : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
+                    ? 'bg-[#F25623] text-white shadow-sm'
+                    : 'text-[#9E9E9E] hover:text-[#DEDEDE] hover:bg-[#2E2E2E]'
                 }`}
                 title="23-inch Standard DTF Film Roll (60cm)"
               >
@@ -3743,24 +3748,24 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
               <button
                 type="button"
                 onClick={() => handleRollWidthChange(39.0)}
-                className={`px-2.5 py-1 rounded font-bold uppercase transition-all ${
+                className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
                   rollWidthInches === 39.0
-                    ? 'bg-red-600 text-white shadow'
-                    : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
+                    ? 'bg-[#F25623] text-white shadow-sm'
+                    : 'text-[#9E9E9E] hover:text-[#DEDEDE] hover:bg-[#2E2E2E]'
                 }`}
                 title="39-inch Wide DTF Film Roll (100cm)"
               >
                 39" (Wide)
               </button>
               {rollWidthInches !== 23.0 && rollWidthInches !== 39.0 && (
-                <span className="text-red-400 font-bold px-1.5 py-0.5 bg-red-600/20 rounded border border-red-500/30">
+                <span className="text-[#FF8C66] font-bold px-1.5 py-0.5 bg-[#F25623]/15 rounded-lg border border-[#F25623]/30">
                   {rollWidthInches}"
                 </span>
               )}
             </div>
 
-            <div className="flex items-center space-x-1">
-              <span className="text-[10px] text-zinc-400 font-mono uppercase">Gap:</span>
+            <div className="flex items-center gap-1" title="Gap spacing between packed elements">
+              <span className="text-[10px] text-[#9E9E9E] font-mono uppercase">Gap:</span>
               <select
                 value={layoutSettings.marginInches}
                 onChange={(e) => {
@@ -3774,7 +3779,8 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     setModificationLogs(result.modificationLogs || []);
                   }
                 }}
-                className="bg-zinc-950 text-white text-[11px] px-1.5 py-1 rounded border border-zinc-800 focus:outline-none font-mono max-w-[140px] sm:max-w-none"
+                title="Adjust gap margin between elements"
+                className="bg-[#1B1B1B] text-[#DEDEDE] text-[11px] px-2 py-1.5 rounded-xl border border-white/[0.06] focus:border-[#F25623]/60 focus:outline-none font-mono max-w-[140px] sm:max-w-none cursor-pointer"
               >
                 <option value={0.05}>0.05" Tight</option>
                 <option value={0.10}>0.10" Minimal</option>
@@ -3783,8 +3789,8 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
               </select>
             </div>
 
-            <div className="flex items-center space-x-1">
-              <span className="text-[10px] text-zinc-400 font-mono uppercase hidden xl:inline">Seq:</span>
+            <div className="flex items-center gap-1" title="Auto-nesting sequence strategy">
+              <span className="text-[10px] text-[#9E9E9E] font-mono uppercase hidden xl:inline">Seq:</span>
               <select
                 value={layoutSettings.packingMode}
                 onChange={(e) => {
@@ -3798,7 +3804,8 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     setModificationLogs(result.modificationLogs || []);
                   }
                 }}
-                className="bg-zinc-950 text-white text-[11px] px-1.5 py-1 rounded border border-zinc-800 focus:outline-none font-mono max-w-[165px] sm:max-w-none"
+                title="Select packing layout strategy"
+                className="bg-[#1B1B1B] text-[#DEDEDE] text-[11px] px-2 py-1.5 rounded-xl border border-white/[0.06] focus:border-[#F25623]/60 focus:outline-none font-mono max-w-[165px] sm:max-w-none cursor-pointer"
               >
                 <option value="row_by_row_structured">Row-by-Row Names+Nums</option>
                 <option value="paired_order_rows">Paired Order Rows</option>
@@ -3809,18 +3816,19 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             <button
               type="button"
               onClick={() => setLayoutSettings({ ...layoutSettings, showCutLines: !layoutSettings.showCutLines })}
-              className={`flex items-center space-x-1 text-[11px] font-semibold uppercase tracking-wider px-2 py-1 rounded transition-all ${
+              title="Toggle Cut Boundary Preview Guides"
+              className={`flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer ${
                 layoutSettings.showCutLines
-                  ? 'bg-red-600/20 text-red-400 border border-red-500/30'
-                  : 'bg-zinc-950 text-zinc-400 border border-zinc-800'
+                  ? 'bg-[#F25623]/15 text-[#FF8C66] border-[#F25623]/35'
+                  : 'bg-[#1B1B1B] text-[#9E9E9E] border-white/[0.06] hover:text-[#DEDEDE]'
               }`}
             >
-              <Scissors className="w-3 h-3" />
+              <Scissors className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>Cut Lines</span>
             </button>
 
-            <div className="flex items-center space-x-1">
-              <Split className="w-3 h-3 text-amber-400/90 hidden sm:inline" />
+            <div className="flex items-center gap-1">
+              <Split className="w-3.5 h-3.5 text-[#E8C468] hidden sm:inline" strokeWidth={1.75} />
               <select
                 value={layoutSettings.digitNestingMode || (layoutSettings.splitDigitsForNesting ? 'smart_unbundle' : 'smart_unbundle')}
                 onChange={(e) => {
@@ -3838,12 +3846,12 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     setModificationLogs(result.modificationLogs || []);
                   }
                 }}
-                className="bg-zinc-950 text-amber-300 text-[11px] px-1.5 py-1 rounded border border-amber-500/40 focus:outline-none font-mono font-bold"
+                className="bg-[#1B1B1B] text-[#E8C468] text-[11px] px-2 py-1.5 rounded-xl border border-[#E2B93B]/30 focus:outline-none font-mono font-semibold cursor-pointer"
                 title="Select how double-digit numbers are unbundled and nested to fill empty DTF gap pockets"
               >
-                <option value="smart_unbundle">⚡ Smart Gap Fill</option>
-                <option value="split_all">🗂️ Split All</option>
-                <option value="intact">🔒 Keep Intact</option>
+                <option value="smart_unbundle">Smart Gap Fill</option>
+                <option value="split_all">Split All</option>
+                <option value="intact">Keep Intact</option>
               </select>
             </div>
 
@@ -3853,18 +3861,18 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 setIsRightPanelOpen(true);
                 setActiveSideTab('tracker');
               }}
-              className={`flex items-center space-x-1 text-[11px] font-semibold uppercase tracking-wider px-2 py-1 rounded transition-all ${
+              className={`flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border transition-all cursor-pointer ${
                 activeSideTab === 'tracker' && isRightPanelOpen
-                  ? 'bg-amber-500 text-zinc-950 font-bold shadow-md shadow-amber-500/20'
-                  : 'bg-zinc-950 text-zinc-300 border border-zinc-800 hover:border-amber-500/50 hover:text-amber-300'
+                  ? 'bg-[#E2B93B] text-[#171717] border-[#E2B93B] font-bold shadow-sm'
+                  : 'bg-[#1B1B1B] text-[#DEDEDE] border-white/[0.06] hover:border-[#E2B93B]/40 hover:text-[#E8C468]'
               }`}
               title="Open the Modification Tracker Log Panel"
             >
-              <Split className="w-3 h-3" />
+              <Split className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>Log</span>
               {modificationLogs.length > 0 && (
-                <span className={`text-[9px] px-1 rounded-full font-mono font-extrabold ${
-                  activeSideTab === 'tracker' && isRightPanelOpen ? 'bg-zinc-950 text-amber-400' : 'bg-amber-500/30 text-amber-300 border border-amber-500/40'
+                <span className={`text-[9px] px-1.5 py-0.2 rounded-full font-mono font-bold ${
+                  activeSideTab === 'tracker' && isRightPanelOpen ? 'bg-[#171717] text-[#E8C468]' : 'bg-[#E2B93B]/20 text-[#E8C468]'
                 }`}>
                   {modificationLogs.length}
                 </span>
@@ -3877,50 +3885,51 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             <button
               type="button"
               onClick={openAddModal}
-              className="flex items-center space-x-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold uppercase tracking-wider rounded shadow transition-all cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#353535] hover:bg-[#464646] border border-[#6FCF97]/30 text-[#DEDEDE] text-[11px] font-semibold rounded-xl transition-all cursor-pointer"
               title="Add a new name or number directly onto the sheet without disturbing existing items"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5 text-[#7CD4A0]" strokeWidth={1.75} />
               <span>Add</span>
             </button>
 
             <button
               type="button"
               onClick={handleRePack}
-              className="flex items-center space-x-1 px-2.5 py-1 bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold uppercase tracking-wider rounded shadow transition-all"
+              title="Re-Nest all items into optimal DTF roll layout"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#F25623] hover:bg-[#E04A19] text-white text-[11px] font-semibold rounded-xl shadow-sm transition-all cursor-pointer"
             >
-              <RefreshCw className="w-3 h-3" />
+              <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>Re-Nest</span>
             </button>
 
             {/* Zoom Controls */}
-            <div className="flex items-center space-x-1 bg-zinc-950 px-1 py-0.5 rounded border border-zinc-800">
+            <div className="flex items-center gap-1 bg-[#1B1B1B] px-1.5 py-1 rounded-xl border border-white/[0.06]">
               <button
                 type="button"
                 onClick={() => applyZoomAtViewportPoint(zoomRef.current - 0.15)}
-                className="p-1 text-zinc-400 hover:text-white rounded hover:bg-zinc-800"
+                className="p-1 text-[#9E9E9E] hover:text-white rounded-lg hover:bg-[#353535] cursor-pointer"
                 title="Zoom Out (Ctrl+Scroll)"
               >
-                <ZoomOut className="w-3.5 h-3.5" />
+                <ZoomOut className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
-              <span className="text-[11px] font-mono text-zinc-300 px-1 min-w-[38px] text-center">
+              <span className="text-[11px] font-mono text-[#DEDEDE] px-1 min-w-[38px] text-center">
                 {Math.round(zoom * 100)}%
               </span>
               <button
                 type="button"
                 onClick={() => applyZoomAtViewportPoint(zoomRef.current + 0.15)}
-                className="p-1 text-zinc-400 hover:text-white rounded hover:bg-zinc-800"
+                className="p-1 text-[#9E9E9E] hover:text-white rounded-lg hover:bg-[#353535] cursor-pointer"
                 title="Zoom In (Ctrl+Scroll)"
               >
-                <ZoomIn className="w-3.5 h-3.5" />
+                <ZoomIn className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
               <button
                 type="button"
                 onClick={fitSheetToScreen}
-                className="flex items-center space-x-1 px-1.5 py-0.5 text-[10px] font-mono font-bold uppercase text-cyan-300 hover:text-white bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded"
+                className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono font-semibold text-[#DEDEDE] hover:text-white bg-[#2E2E2E] hover:bg-[#404040] border border-white/[0.08] rounded-lg cursor-pointer"
                 title="Fit to screen (Ctrl+0)"
               >
-                <Maximize2 className="w-3 h-3" />
+                <Maximize2 className="w-3 h-3 text-[#F25623]" strokeWidth={1.75} />
                 <span className="hidden sm:inline">Fit</span>
               </button>
             </div>
@@ -3929,14 +3938,14 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             <button
               type="button"
               onClick={() => setIsRightPanelOpen((v) => !v)}
-              className={`hidden lg:flex items-center space-x-1 px-2 py-1 rounded text-[11px] font-mono font-bold uppercase border transition-all ${
+              className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-mono font-semibold border transition-all cursor-pointer ${
                 isRightPanelOpen
-                  ? 'bg-zinc-800 text-white border-zinc-600'
-                  : 'bg-zinc-950 text-cyan-300 border-cyan-500/40 hover:bg-zinc-800'
+                  ? 'bg-[#383838] text-[#DEDEDE] border-white/[0.12]'
+                  : 'bg-[#1B1B1B] text-[#BDBDBD] border-white/[0.06] hover:bg-[#2E2E2E]'
               }`}
               title={isRightPanelOpen ? 'Hide right Inspector panel' : 'Show right Inspector panel'}
             >
-              {isRightPanelOpen ? <PanelRightClose className="w-3.5 h-3.5 text-cyan-400" /> : <PanelRightOpen className="w-3.5 h-3.5 text-cyan-400" />}
+              {isRightPanelOpen ? <PanelRightClose className="w-3.5 h-3.5 text-[#F25623]" strokeWidth={1.75} /> : <PanelRightOpen className="w-3.5 h-3.5 text-[#F25623]" strokeWidth={1.75} />}
               <span>{isRightPanelOpen ? 'Hide Panel' : 'Inspector'}</span>
             </button>
 
@@ -3944,42 +3953,44 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             <button
               type="button"
               onClick={() => setIsFullScreen(true)}
-              className="flex items-center space-x-1 px-2 py-1 bg-zinc-950 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 hover:border-cyan-500/50 rounded text-[11px] font-mono font-bold uppercase transition-all"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-[#2E2E2E] hover:bg-[#404040] text-[#DEDEDE] border border-white/[0.08] rounded-xl text-[11px] font-mono font-semibold transition-all cursor-pointer"
               title="Enter Full Screen canvas mode"
             >
-              <Expand className="w-3.5 h-3.5 text-cyan-400" />
+              <Expand className="w-3.5 h-3.5 text-[#DEDEDE]" strokeWidth={1.75} />
               <span className="hidden sm:inline">Full Screen</span>
             </button>
           </div>
         </div>
       )}
 
-      {/* Mobile-Only Canva Touch Controls Bar (hidden on Desktop >= 1024px) */}
-      <div className="lg:hidden mb-3 bg-zinc-900/95 border border-zinc-800 rounded-xl p-2.5 shadow-lg space-y-2">
+      {/* Mobile-Only Touch Controls Bar (hidden on Desktop >= 1024px) */}
+      <div className="lg:hidden mb-3 bento-card p-2.5 space-y-2">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center bg-zinc-950 p-1 rounded-lg border border-zinc-800">
+          <div className="flex items-center bg-[#1B1B1B] p-1 rounded-xl border border-white/[0.06]">
             <button
               type="button"
               onClick={() => setTouchMode('select')}
-              className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded text-[11px] font-bold uppercase tracking-wider transition-all ${
+              title="Tap & drag objects to edit or move"
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
                 touchMode === 'select'
-                  ? 'bg-red-600 text-white shadow'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-[#F25623] text-white shadow-sm'
+                  : 'text-[#9E9E9E] hover:text-[#DEDEDE]'
               }`}
             >
-              <MousePointer className="w-3.5 h-3.5" />
+              <MousePointer className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>Select &amp; Drag</span>
             </button>
             <button
               type="button"
               onClick={() => setTouchMode('pan')}
-              className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded text-[11px] font-bold uppercase tracking-wider transition-all ${
+              title="Swipe to pan around the sheet"
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
                 touchMode === 'pan'
-                  ? 'bg-amber-500 text-zinc-950 shadow'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-[#E2B93B] text-[#171717] shadow-sm font-bold'
+                  : 'text-[#9E9E9E] hover:text-[#DEDEDE]'
               }`}
             >
-              <Hand className="w-3.5 h-3.5" />
+              <Hand className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>Pan Mode</span>
             </button>
           </div>
@@ -3988,21 +3999,22 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             <button
               type="button"
               onClick={() => setMobileMultiSelect((v) => !v)}
-              className={`flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold uppercase border transition-all ${
+              className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-all cursor-pointer ${
                 mobileMultiSelect
-                  ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/50'
-                  : 'bg-zinc-950 text-zinc-400 border-zinc-800'
+                  ? 'bg-[#F25623]/18 text-[#FF8C66] border-[#F25623]/40'
+                  : 'bg-[#1B1B1B] text-[#9E9E9E] border-white/[0.06]'
               }`}
               title="Tap or drag multiple times to keep adding items to selection"
             >
-              <CheckSquare className="w-3.5 h-3.5" />
+              <CheckSquare className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>Multi {mobileMultiSelect ? 'ON' : 'OFF'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setSelectedItemIds(canvasItems.map((i) => i.id))}
-              className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold uppercase bg-zinc-950 text-zinc-300 border border-zinc-800 hover:border-cyan-500/40"
+              title="Select all items on canvas"
+              className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[#1B1B1B] text-[#DEDEDE] border border-white/[0.06] cursor-pointer"
             >
               All
             </button>
@@ -4010,7 +4022,8 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             <button
               type="button"
               onClick={fitSheetForMobile}
-              className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold uppercase bg-zinc-950 text-zinc-300 border border-zinc-800"
+              title={`Fit ${rollWidthInches}" print sheet to screen`}
+              className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[#1B1B1B] text-[#DEDEDE] border border-white/[0.06] cursor-pointer"
             >
               Fit {rollWidthInches}"
             </button>
@@ -4018,15 +4031,16 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             <button
               type="button"
               onClick={openAddModal}
-              className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold uppercase bg-emerald-600 text-white shadow"
+              title="Add Name or Number"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-[#353535] border border-[#6FCF97]/35 text-[#DEDEDE] cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5 text-[#7CD4A0]" strokeWidth={1.75} />
               <span>Add</span>
             </button>
           </div>
         </div>
 
-        <p className="text-[10px] font-mono text-zinc-400 leading-snug">
+        <p className="text-[10px] font-mono text-[#9E9E9E] leading-snug">
           {touchMode === 'select'
             ? 'Touch objects to edit/move • Drag empty space to box-select • Pinch with 2 fingers to zoom • Use side scrollbar to scroll roll.'
             : 'Pan mode active: swipe freely inside canvas, or use pinch-to-zoom anytime.'}
@@ -4037,25 +4051,25 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
       <div
         className={
           isFullScreen
-            ? 'flex-1 min-h-0 flex flex-col lg:flex-row gap-2 overflow-hidden relative'
-            : 'flex flex-col lg:flex-row gap-3 items-stretch relative'
+            ? 'flex-1 min-h-0 flex flex-col lg:flex-row gap-2.5 overflow-hidden relative'
+            : 'flex flex-col lg:flex-row gap-3.5 items-stretch relative'
         }
       >
         {/* Canvas Area */}
         <div
-          className={`flex-1 min-w-0 bg-zinc-900 p-1.5 sm:p-2 rounded-xl border border-zinc-800 shadow-2xl flex flex-col items-stretch ${
+          className={`flex-1 min-w-0 bento-card p-2 sm:p-2.5 flex flex-col items-stretch ${
             isFullScreen ? 'min-h-0 overflow-hidden' : ''
           }`}
         >
           {/* Desktop Quick Inline Text Editor Bar (appears immediately when a single Name or Number is clicked on the canvas) */}
           {singleSelectedItem && (
-            <div className="hidden lg:flex w-full mb-1.5 bg-zinc-950 border border-cyan-500/40 rounded-lg px-2.5 py-1.5 items-center justify-between gap-3 shadow-lg shrink-0">
+            <div className="hidden lg:flex w-full mb-2 bg-[#1B1B1B] border border-[#F25623]/35 rounded-2xl px-3 py-1.5 items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2 shrink-0 font-mono text-[11px]">
-                <Type className="w-3.5 h-3.5 text-cyan-400" />
-                <span className="text-zinc-400 uppercase font-bold">
+                <Type className="w-3.5 h-3.5 text-[#F25623]" strokeWidth={1.75} />
+                <span className="text-[#9E9E9E] uppercase font-bold">
                   Edit {singleSelectedItem.itemType === 'name' ? 'Name' : 'Number'}:
                 </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-red-400 font-bold">
+                <span className="text-[10px] px-2 py-0.5 rounded-lg bg-[#2A2A2A] border border-white/[0.06] text-[#DEDEDE] font-bold">
                   {singleSelectedItem.designCode}
                 </span>
               </div>
@@ -4091,13 +4105,13 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     }
                   }}
                   placeholder={singleSelectedItem.itemType === 'name' ? 'Type corrected name...' : 'Type number...'}
-                  className="flex-1 bg-zinc-900 text-white font-mono font-bold text-xs px-2.5 py-1 rounded border border-zinc-700 focus:border-cyan-400 focus:outline-none uppercase"
+                  className="flex-1 bg-[#2A2A2A] text-[#DEDEDE] font-mono font-bold text-xs px-3 py-1.5 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none uppercase"
                 />
                 <button
                   type="submit"
-                  className="px-2.5 py-1 bg-cyan-500 hover:bg-cyan-400 text-zinc-950 font-mono font-extrabold text-[11px] uppercase rounded flex items-center space-x-1 transition-colors cursor-pointer shrink-0"
+                  className="px-3 py-1.5 bg-[#F25623] hover:bg-[#E04A19] text-white font-mono font-bold text-[11px] uppercase rounded-xl flex items-center gap-1 transition-colors cursor-pointer shrink-0"
                 >
-                  <Check className="w-3.5 h-3.5" />
+                  <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
                   <span>Apply</span>
                 </button>
               </form>
@@ -4108,7 +4122,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             <div
               ref={scrollWrapperRef}
               onScroll={syncMobileScrollMetrics}
-              className={`flex-1 min-w-0 overflow-auto flex flex-col items-start rounded-lg ${
+              className={`flex-1 min-w-0 overflow-auto flex flex-col items-start rounded-2xl ${
                 isFullScreen
                   ? 'h-full min-h-0'
                   : 'max-lg:h-[64vh] max-lg:min-h-[380px] max-lg:max-h-[640px] lg:h-[calc(100vh-146px)] lg:min-h-[460px]'
@@ -4116,39 +4130,39 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             >
               {/* Desktop Top Ruler Header with Pasteboard Bounds */}
               <div
-                className="hidden lg:flex bg-zinc-950 border border-zinc-800 mb-1.5 items-center justify-between text-[10px] font-mono text-zinc-500 px-3 py-1 rounded uppercase shadow-inner mx-auto shrink-0"
+                className="hidden lg:flex bg-[#1B1B1B] border border-white/[0.06] mb-1.5 items-center justify-between gap-1 text-[9px] font-mono text-[#8E8E8E] px-2.5 py-1.5 rounded-xl uppercase mx-auto shrink-0 whitespace-nowrap"
                 style={{ width: `${canvasWidthPx}px` }}
               >
-                <span className="text-amber-500/80 font-bold flex items-center space-x-1">
-                  <span>◄ WEST PASTEBOARD (-10")</span>
+                <span className="text-[#E8C468]/85 font-semibold shrink-0">
+                  ◄ -10" PASTE
                 </span>
-                <span className="text-red-400 font-bold bg-red-600/10 px-2 py-0.5 rounded border border-red-500/30">
-                  0.0" (LEFT SHEET EDGE)
+                <span className="text-[#FF8C66] font-bold bg-[#F25623]/12 px-2 py-0.5 rounded-lg border border-[#F25623]/25 shrink-0">
+                  0.0" LEFT
                 </span>
-                <span className="text-zinc-300">{(rollWidthInches / 2).toFixed(1)}" (SHEET CENTER)</span>
-                <span className="text-red-400 font-bold bg-red-600/10 px-2 py-0.5 rounded border border-red-500/30">
-                  {rollWidthInches.toFixed(1)}" (RIGHT SHEET EDGE)
+                <span className="text-[#DEDEDE] shrink-0">{(rollWidthInches / 2).toFixed(1)}" CENTER</span>
+                <span className="text-[#FF8C66] font-bold bg-[#F25623]/12 px-2 py-0.5 rounded-lg border border-[#F25623]/25 shrink-0">
+                  {rollWidthInches.toFixed(1)}" RIGHT
                 </span>
-                <span className="text-amber-500/80 font-bold flex items-center space-x-1">
-                  <span>EAST PASTEBOARD (+10") ►</span>
+                <span className="text-[#E8C468]/85 font-semibold shrink-0">
+                  +10" PASTE ►
                 </span>
               </div>
 
               {/* Mobile Compact Top Ruler Header */}
               <div
-                className="flex lg:hidden bg-zinc-950 border border-zinc-800 mb-1 items-center justify-between text-[8px] font-mono text-zinc-500 px-2 py-1 rounded uppercase shrink-0 mx-auto"
+                className="flex lg:hidden bg-[#1B1B1B] border border-white/[0.06] mb-1.5 items-center justify-between text-[8px] font-mono text-[#8E8E8E] px-2 py-1 rounded-xl uppercase shrink-0 mx-auto"
                 style={{ width: `${canvasWidthPx}px` }}
               >
-                <span className="text-amber-500/70">◄ -10"</span>
-                <span className="text-red-400 font-bold">0" EDGE</span>
-                <span className="text-zinc-300 font-bold">{rollWidthInches}" PRINT SHEET</span>
-                <span className="text-red-400 font-bold">{rollWidthInches}" EDGE</span>
-                <span className="text-amber-500/70">+10" ►</span>
+                <span className="text-[#E8C468]/80">◄ -10"</span>
+                <span className="text-[#FF8C66] font-bold">0" EDGE</span>
+                <span className="text-[#DEDEDE] font-bold">{rollWidthInches}" PRINT SHEET</span>
+                <span className="text-[#FF8C66] font-bold">{rollWidthInches}" EDGE</span>
+                <span className="text-[#E8C468]/80">+10" ►</span>
               </div>
 
               <div
                 ref={containerRef}
-                className="relative border-2 border-zinc-800 rounded overflow-hidden shadow-2xl bg-[#535353] shrink-0 mx-auto"
+                className="relative border border-white/[0.08] rounded-2xl overflow-hidden shadow-2xl bg-[#1E1E1E] shrink-0 mx-auto"
                 style={{ width: `${canvasWidthPx}px` }}
               >
                 <canvas
@@ -4192,10 +4206,10 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                   onPointerUp={handleVScrollPointerUp}
                   onPointerCancel={handleVScrollPointerUp}
                   style={{ touchAction: 'none' }}
-                  className="lg:hidden w-8 sm:w-9 shrink-0 bg-zinc-950 border border-zinc-800 rounded-xl relative select-none flex flex-col items-center py-1.5 shadow-inner"
+                  className="lg:hidden w-8 sm:w-9 shrink-0 bg-[#1B1B1B] border border-white/[0.06] rounded-2xl relative select-none flex flex-col items-center py-1.5"
                   title={`Drag up/down to scroll the ${rollWidthInches}-inch print roll`}
                 >
-                  <span className="text-[8px] font-mono text-zinc-500 pointer-events-none leading-none">
+                  <span className="text-[8px] font-mono text-[#8E8E8E] pointer-events-none leading-none">
                     0"
                   </span>
                   <div ref={vTrackInnerRef} className="relative w-full flex-1 my-1.5">
@@ -4204,23 +4218,23 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                         top: `${thumbTopPctV}%`,
                         height: `${thumbHeightPctV}%`,
                       }}
-                      className={`absolute left-1 right-1 rounded-lg border transition-colors flex flex-col items-center justify-center gap-0.5 pointer-events-none ${
+                      className={`absolute left-1 right-1 rounded-xl border transition-colors flex flex-col items-center justify-center gap-0.5 pointer-events-none ${
                         isDraggingVScroll
-                          ? 'bg-red-600 border-red-300 shadow-lg shadow-red-600/40'
-                          : 'bg-zinc-800 border-zinc-600'
+                          ? 'bg-[#F25623] border-white/40 shadow-md'
+                          : 'bg-[#3D3D3D] border-white/[0.1]'
                       }`}
                     >
-                      <span className="w-3 h-0.5 bg-zinc-200 rounded-full" />
-                      <span className="w-3 h-0.5 bg-zinc-200 rounded-full" />
-                      <span className="w-3 h-0.5 bg-zinc-200 rounded-full" />
+                      <span className="w-3 h-0.5 bg-[#DEDEDE] rounded-full" />
+                      <span className="w-3 h-0.5 bg-[#DEDEDE] rounded-full" />
+                      <span className="w-3 h-0.5 bg-[#DEDEDE] rounded-full" />
                       {isDraggingVScroll && (
-                        <span className="absolute right-9 bg-red-600 text-white text-[10px] font-mono font-bold px-1.5 py-0.5 rounded shadow whitespace-nowrap">
+                        <span className="absolute right-9 bg-[#F25623] text-white text-[10px] font-mono font-bold px-2 py-0.5 rounded-lg shadow whitespace-nowrap">
                           {currentInchPos}"
                         </span>
                       )}
                     </div>
                   </div>
-                  <span className="text-[8px] font-mono text-zinc-500 pointer-events-none leading-none">
+                  <span className="text-[8px] font-mono text-[#8E8E8E] pointer-events-none leading-none">
                     {Math.round(metrics.totalRollLengthInches || 24)}"
                   </span>
                 </div>
@@ -4242,7 +4256,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 onPointerUp={handleHScrollPointerUp}
                 onPointerCancel={handleHScrollPointerUp}
                 style={{ touchAction: 'none' }}
-                className="lg:hidden w-full h-6 mt-1.5 bg-zinc-950 border border-zinc-800 rounded-lg relative select-none flex items-center px-1.5"
+                className="lg:hidden w-full h-6 mt-1.5 bg-[#1B1B1B] border border-white/[0.06] rounded-xl relative select-none flex items-center px-1.5"
                 title="Drag left/right to pan horizontally"
               >
                 <div ref={hTrackInnerRef} className="relative w-full h-full">
@@ -4251,10 +4265,10 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                       left: `${thumbLeftPctH}%`,
                       width: `${thumbWidthPctH}%`,
                     }}
-                    className={`absolute top-1 bottom-1 rounded-md border pointer-events-none ${
+                    className={`absolute top-1 bottom-1 rounded-lg border pointer-events-none ${
                       isDraggingHScroll
-                        ? 'bg-red-600 border-red-300'
-                        : 'bg-zinc-800 border-zinc-600'
+                        ? 'bg-[#F25623] border-white/40'
+                        : 'bg-[#3D3D3D] border-white/[0.1]'
                     }`}
                   />
                 </div>
@@ -4266,67 +4280,69 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
           {selectedItemIds.length > 0 && (() => {
             const currentMobileRot = currentSelectionRotation;
             return (
-            <div className="lg:hidden sticky bottom-2 left-0 right-0 z-20 w-full mt-3 bg-zinc-950/95 backdrop-blur border border-cyan-500/40 rounded-xl p-2.5 shadow-2xl space-y-2">
+            <div className="lg:hidden sticky bottom-2 left-0 right-0 z-20 w-full mt-3 bg-[#222222]/95 backdrop-blur-md border border-[#F25623]/35 rounded-2xl p-2.5 shadow-2xl space-y-2">
               {/* Top Row inside Mobile Selection Panel: Undo, Redo, Rotate (+90°), Copy, Delete */}
               <div className="grid grid-cols-5 gap-1">
                 <button
                   type="button"
                   onClick={handleUndo}
                   disabled={historyIndex <= 0}
-                  className={`px-1 py-1.5 rounded-lg text-[10px] font-bold flex items-center justify-center space-x-1 border transition-all ${
+                  className={`px-1 py-1.5 rounded-xl text-[10px] font-bold flex items-center justify-center gap-1 border transition-all ${
                     historyIndex > 0
-                      ? 'bg-zinc-900 text-zinc-100 border-zinc-700 active:scale-95'
-                      : 'bg-zinc-950 text-zinc-600 border-zinc-900 opacity-45 cursor-not-allowed'
+                      ? 'bg-[#2E2E2E] text-[#DEDEDE] border-white/[0.08] active:scale-95'
+                      : 'bg-[#171717] text-[#555555] border-white/[0.04] opacity-45 cursor-not-allowed'
                   }`}
                   title="Undo"
                 >
-                  <Undo2 className="w-3 h-3 text-cyan-400 shrink-0" />
+                  <Undo2 className="w-3 h-3 text-[#DEDEDE] shrink-0" strokeWidth={1.75} />
                   <span>Undo</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleRedo}
                   disabled={historyIndex >= history.length - 1}
-                  className={`px-1 py-1.5 rounded-lg text-[10px] font-bold flex items-center justify-center space-x-1 border transition-all ${
+                  className={`px-1 py-1.5 rounded-xl text-[10px] font-bold flex items-center justify-center gap-1 border transition-all ${
                     historyIndex < history.length - 1
-                      ? 'bg-zinc-900 text-zinc-100 border-zinc-700 active:scale-95'
-                      : 'bg-zinc-950 text-zinc-600 border-zinc-900 opacity-45 cursor-not-allowed'
+                      ? 'bg-[#2E2E2E] text-[#DEDEDE] border-white/[0.08] active:scale-95'
+                      : 'bg-[#171717] text-[#555555] border-white/[0.04] opacity-45 cursor-not-allowed'
                   }`}
                   title="Redo"
                 >
-                  <Redo2 className="w-3 h-3 text-cyan-400 shrink-0" />
+                  <Redo2 className="w-3 h-3 text-[#DEDEDE] shrink-0" strokeWidth={1.75} />
                   <span>Redo</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleRotateSelectedBy(90)}
-                  className="px-1 py-1.5 bg-zinc-900 text-zinc-200 border border-zinc-700 rounded-lg text-[10px] font-bold flex items-center justify-center space-x-1 active:scale-95"
+                  className="px-1 py-1.5 bg-[#2E2E2E] text-[#DEDEDE] border border-white/[0.08] rounded-xl text-[10px] font-bold flex items-center justify-center gap-1 active:scale-95"
                   title="Rotate +90° step (0° → 90° → 180° → 270°)"
                 >
-                  <RotateCw className="w-3 h-3 text-cyan-400 shrink-0" />
+                  <RotateCw className="w-3 h-3 text-[#F25623] shrink-0" strokeWidth={1.75} />
                   <span>+90°</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleDuplicateSelected}
-                  className="px-1 py-1.5 bg-zinc-900 text-zinc-200 border border-zinc-700 rounded-lg text-[10px] font-bold flex items-center justify-center space-x-1 active:scale-95"
+                  title="Duplicate selected item(s)"
+                  className="px-1 py-1.5 bg-[#2E2E2E] text-[#DEDEDE] border border-white/[0.08] rounded-xl text-[10px] font-bold flex items-center justify-center gap-1 active:scale-95"
                 >
-                  <Copy className="w-3 h-3 text-emerald-400 shrink-0" />
+                  <Copy className="w-3 h-3 text-[#7CD4A0] shrink-0" strokeWidth={1.75} />
                   <span>Copy</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleDeleteSelected}
-                  className="px-1 py-1.5 bg-red-950/60 text-red-300 border border-red-500/40 rounded-lg text-[10px] font-bold flex items-center justify-center space-x-1 active:scale-95"
+                  title="Delete selected item(s)"
+                  className="px-1 py-1.5 bg-[#EB5757]/15 text-[#F29B9B] border border-[#EB5757]/30 rounded-xl text-[10px] font-bold flex items-center justify-center gap-1 active:scale-95"
                 >
-                  <Trash2 className="w-3 h-3 shrink-0" />
+                  <Trash2 className="w-3 h-3 shrink-0" strokeWidth={1.75} />
                   <span>Del</span>
                 </button>
               </div>
 
               {/* Second Row: Selection Count + Edit / Close */}
-              <div className="flex items-center justify-between gap-2 pt-1 border-t border-zinc-800/80">
-                <span className="text-[11px] font-mono font-bold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded border border-cyan-500/30">
+              <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.06]">
+                <span className="text-[11px] font-mono font-bold text-[#DEDEDE] bg-[#353535] px-2.5 py-0.5 rounded-lg border border-white/[0.08]">
                   {selectedItemIds.length} SELECTED
                 </span>
                 <div className="flex items-center gap-1.5">
@@ -4339,17 +4355,17 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                         inspectorSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                       });
                     }}
-                    className="px-2.5 py-1 bg-red-600 text-white rounded-lg text-[11px] font-bold uppercase"
+                    className="px-3 py-1 bg-[#F25623] text-white rounded-xl text-[11px] font-semibold"
                   >
                     Edit
                   </button>
                   <button
                     type="button"
                     onClick={() => setSelectedItemIds([])}
-                    className="p-1.5 bg-zinc-900 text-zinc-400 border border-zinc-800 rounded-lg"
+                    className="p-1.5 bg-[#2E2E2E] text-[#9E9E9E] border border-white/[0.08] rounded-xl"
                     title="Deselect"
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-3.5 h-3.5" strokeWidth={1.75} />
                   </button>
                 </div>
               </div>
@@ -4361,9 +4377,9 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     e.preventDefault();
                     handleCommitInlineTextEdit();
                   }}
-                  className="flex items-center gap-1.5 pt-1 border-t border-zinc-800/80"
+                  className="flex items-center gap-1.5 pt-1 border-t border-white/[0.06]"
                 >
-                  <Type className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <Type className="w-3.5 h-3.5 text-[#F25623] shrink-0" strokeWidth={1.75} />
                   <input
                     type="text"
                     value={inlineEditText}
@@ -4377,11 +4393,11 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                       handleCommitInlineTextEdit();
                     }}
                     placeholder={singleSelectedItem.itemType === 'name' ? 'Edit name...' : 'Edit number...'}
-                    className="flex-1 min-w-0 bg-zinc-900 text-white font-mono font-bold text-xs px-2 py-1.5 rounded-lg border border-zinc-700 focus:border-cyan-400 focus:outline-none uppercase"
+                    className="flex-1 min-w-0 bg-[#171717] text-[#DEDEDE] font-mono font-bold text-xs px-2.5 py-1.5 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none uppercase"
                   />
                   <button
                     type="submit"
-                    className="px-2.5 py-1.5 bg-cyan-500 text-zinc-950 font-mono font-extrabold text-[11px] uppercase rounded-lg shrink-0 active:scale-95"
+                    className="px-3 py-1.5 bg-[#F25623] text-white font-mono font-bold text-[11px] uppercase rounded-xl shrink-0 active:scale-95"
                   >
                     Apply
                   </button>
@@ -4389,9 +4405,9 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
               )}
 
               {/* Mobile Quick Angle Controls (0° to 360° presets + touch slider) */}
-              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-zinc-800/80">
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
                 <div className="flex items-center gap-1 shrink-0">
-                  <span className="text-[10px] font-mono text-zinc-400 font-bold mr-0.5 min-w-[28px]">
+                  <span className="text-[10px] font-mono text-[#9E9E9E] font-bold mr-0.5 min-w-[28px]">
                     {currentMobileRot}°
                   </span>
                   {[0, 90, 180].map((angle) => (
@@ -4399,10 +4415,10 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                       key={angle}
                       type="button"
                       onClick={() => handleSetSelectedRotation(angle)}
-                      className={`px-2 py-1 rounded text-[10px] font-mono font-bold border transition-all active:scale-95 ${
+                      className={`px-2 py-1 rounded-lg text-[10px] font-mono font-bold border transition-all active:scale-95 ${
                         currentMobileRot % 360 === angle
-                          ? 'bg-cyan-500 text-zinc-950 border-cyan-400 shadow'
-                          : 'bg-zinc-900 text-zinc-300 border-zinc-700'
+                          ? 'bg-[#F25623] text-white border-[#F25623] shadow-sm'
+                          : 'bg-[#2E2E2E] text-[#DEDEDE] border-white/[0.08]'
                       }`}
                     >
                       {angle}°
@@ -4430,19 +4446,19 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                   onTouchEnd={handleRotationSliderCommit}
                   onKeyUp={handleRotationSliderCommit}
                   onBlur={handleRotationSliderCommit}
-                  className="flex-1 min-w-[90px] accent-cyan-400 cursor-pointer touch-none"
+                  className="flex-1 min-w-[90px] accent-[#F25623] cursor-pointer touch-none"
                   aria-label="Mobile Angle Rotation"
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-zinc-800/80 flex-wrap">
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06] flex-wrap">
                 {/* Finger Fine Nudge D-Pad */}
                 <div className="flex items-center space-x-1">
-                  <span className="text-[10px] font-mono text-zinc-500 mr-1">Nudge:</span>
-                  <button type="button" onClick={() => handleGroupNudge(-0.1, 0)} className="p-1.5 bg-zinc-900 border border-zinc-700 rounded text-zinc-200 active:bg-zinc-800"><ArrowLeft className="w-3.5 h-3.5" /></button>
-                  <button type="button" onClick={() => handleGroupNudge(0, -0.1)} className="p-1.5 bg-zinc-900 border border-zinc-700 rounded text-zinc-200 active:bg-zinc-800"><ArrowUp className="w-3.5 h-3.5" /></button>
-                  <button type="button" onClick={() => handleGroupNudge(0, 0.1)} className="p-1.5 bg-zinc-900 border border-zinc-700 rounded text-zinc-200 active:bg-zinc-800"><ArrowDown className="w-3.5 h-3.5" /></button>
-                  <button type="button" onClick={() => handleGroupNudge(0.1, 0)} className="p-1.5 bg-zinc-900 border border-zinc-700 rounded text-zinc-200 active:bg-zinc-800"><ArrowRight className="w-3.5 h-3.5" /></button>
+                  <span className="text-[10px] font-mono text-[#8E8E8E] mr-1">Nudge:</span>
+                  <button type="button" onClick={() => handleGroupNudge(-0.1, 0)} title="Nudge Left 0.1 inch" className="p-1.5 bg-[#2E2E2E] border border-white/[0.08] rounded-lg text-[#DEDEDE] active:bg-[#404040]"><ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} /></button>
+                  <button type="button" onClick={() => handleGroupNudge(0, -0.1)} title="Nudge Up 0.1 inch" className="p-1.5 bg-[#2E2E2E] border border-white/[0.08] rounded-lg text-[#DEDEDE] active:bg-[#404040]"><ArrowUp className="w-3.5 h-3.5" strokeWidth={1.75} /></button>
+                  <button type="button" onClick={() => handleGroupNudge(0, 0.1)} title="Nudge Down 0.1 inch" className="p-1.5 bg-[#2E2E2E] border border-white/[0.08] rounded-lg text-[#DEDEDE] active:bg-[#404040]"><ArrowDown className="w-3.5 h-3.5" strokeWidth={1.75} /></button>
+                  <button type="button" onClick={() => handleGroupNudge(0.1, 0)} title="Nudge Right 0.1 inch" className="p-1.5 bg-[#2E2E2E] border border-white/[0.08] rounded-lg text-[#DEDEDE] active:bg-[#404040]"><ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} /></button>
                 </div>
 
                 {/* Contextual Ungroup / Split / Merge */}
@@ -4451,9 +4467,9 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     <button
                       type="button"
                       onClick={() => handleUngroupSelectedName(singleSelectedItem)}
-                      className="px-2.5 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded text-[11px] font-bold flex items-center space-x-1"
+                      className="px-2.5 py-1 bg-[#E2B93B]/15 text-[#E8C468] border border-[#E2B93B]/35 rounded-xl text-[11px] font-semibold flex items-center gap-1"
                     >
-                      <Unlink className="w-3 h-3" />
+                      <Unlink className="w-3 h-3" strokeWidth={1.75} />
                       <span>Ungroup</span>
                     </button>
                   )}
@@ -4461,9 +4477,9 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     <button
                       type="button"
                       onClick={() => handleSplitSelectedDigits(singleSelectedItem)}
-                      className="px-2.5 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded text-[11px] font-bold flex items-center space-x-1"
+                      className="px-2.5 py-1 bg-[#E2B93B]/15 text-[#E8C468] border border-[#E2B93B]/35 rounded-xl text-[11px] font-semibold flex items-center gap-1"
                     >
-                      <Split className="w-3 h-3" />
+                      <Split className="w-3 h-3" strokeWidth={1.75} />
                       <span>Split Digits</span>
                     </button>
                   )}
@@ -4471,9 +4487,9 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     <button
                       type="button"
                       onClick={handleMergeSelectedNames}
-                      className="px-2.5 py-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 rounded text-[11px] font-bold flex items-center space-x-1"
+                      className="px-2.5 py-1 bg-[#6FCF97]/15 text-[#7CD4A0] border border-[#6FCF97]/35 rounded-xl text-[11px] font-semibold flex items-center gap-1"
                     >
-                      <Link className="w-3 h-3" />
+                      <Link className="w-3 h-3" strokeWidth={1.75} />
                       <span>Merge</span>
                     </button>
                   )}
@@ -4481,9 +4497,9 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     <button
                       type="button"
                       onClick={handleMergeSelectedDigits}
-                      className="px-2.5 py-1 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 rounded text-[11px] font-bold flex items-center space-x-1"
+                      className="px-2.5 py-1 bg-[#6FCF97]/15 text-[#7CD4A0] border border-[#6FCF97]/35 rounded-xl text-[11px] font-semibold flex items-center gap-1"
                     >
-                      <Link className="w-3 h-3" />
+                      <Link className="w-3 h-3" strokeWidth={1.75} />
                       <span>Merge #</span>
                     </button>
                   )}
@@ -4494,35 +4510,35 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
           })()}
 
           {!isFullScreen && (
-            <div className="hidden lg:block text-xs text-zinc-400 mt-1.5 font-mono bg-zinc-900/60 px-2.5 py-1.5 rounded-lg border border-zinc-800/80">
+            <div className="hidden lg:block text-xs text-[#9E9E9E] mt-2 font-mono bg-[#1B1B1B] px-3 py-1.5 rounded-xl border border-white/[0.06]">
               <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[10px]">
-                <span className="flex items-center space-x-1 text-zinc-300">
-                  <kbd className="px-1 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-cyan-400 font-bold">Ctrl/Alt + Scroll</kbd>
-                  <span>Cursor Zoom</span>
+                <span className="flex items-center gap-1 text-[#DEDEDE]">
+                  <kbd className="px-1.5 py-0.5 bg-[#2A2A2A] border border-white/[0.08] rounded-md text-[#DEDEDE] font-semibold">Ctrl/Alt + Scroll</kbd>
+                  <span className="text-[#9E9E9E]">Cursor Zoom</span>
                 </span>
-                <span className="flex items-center space-x-1 text-zinc-300">
-                  <kbd className="px-1 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-cyan-400 font-bold">Space + Drag</kbd>
-                  <span>Pan</span>
+                <span className="flex items-center gap-1 text-[#DEDEDE]">
+                  <kbd className="px-1.5 py-0.5 bg-[#2A2A2A] border border-white/[0.08] rounded-md text-[#DEDEDE] font-semibold">Space + Drag</kbd>
+                  <span className="text-[#9E9E9E]">Pan</span>
                 </span>
-                <span className="flex items-center space-x-1 text-zinc-300">
-                  <kbd className="px-1 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-cyan-400 font-bold">Ctrl+0</kbd>
-                  <span>Fit</span>
+                <span className="flex items-center gap-1 text-[#DEDEDE]">
+                  <kbd className="px-1.5 py-0.5 bg-[#2A2A2A] border border-white/[0.08] rounded-md text-[#DEDEDE] font-semibold">Ctrl+0</kbd>
+                  <span className="text-[#9E9E9E]">Fit</span>
                 </span>
-                <span className="flex items-center space-x-1 text-zinc-300">
-                  <kbd className="px-1 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-cyan-400 font-bold">Ctrl+Z / ⇧Z</kbd>
-                  <span>Undo/Redo</span>
+                <span className="flex items-center gap-1 text-[#DEDEDE]">
+                  <kbd className="px-1.5 py-0.5 bg-[#2A2A2A] border border-white/[0.08] rounded-md text-[#DEDEDE] font-semibold">Ctrl+Z / ⇧Z</kbd>
+                  <span className="text-[#9E9E9E]">Undo/Redo</span>
                 </span>
-                <span className="flex items-center space-x-1 text-zinc-300">
-                  <kbd className="px-1 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-amber-400 font-bold">Shift+Drag</kbd>
-                  <span>Axis Lock</span>
+                <span className="flex items-center gap-1 text-[#DEDEDE]">
+                  <kbd className="px-1.5 py-0.5 bg-[#2A2A2A] border border-white/[0.08] rounded-md text-[#E8C468] font-semibold">Shift+Drag</kbd>
+                  <span className="text-[#9E9E9E]">Axis Lock</span>
                 </span>
-                <span className="flex items-center space-x-1 text-zinc-300">
-                  <kbd className="px-1 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-amber-400 font-bold">↑↓←→</kbd>
-                  <span>Nudge</span>
+                <span className="flex items-center gap-1 text-[#DEDEDE]">
+                  <kbd className="px-1.5 py-0.5 bg-[#2A2A2A] border border-white/[0.08] rounded-md text-[#E8C468] font-semibold">↑↓←→</kbd>
+                  <span className="text-[#9E9E9E]">Nudge</span>
                 </span>
-                <span className="flex items-center space-x-1 text-zinc-300">
-                  <kbd className="px-1 py-0.5 bg-zinc-950 border border-zinc-700 rounded text-red-400 font-bold">Del</kbd>
-                  <span>Delete</span>
+                <span className="flex items-center gap-1 text-[#DEDEDE]">
+                  <kbd className="px-1.5 py-0.5 bg-[#2A2A2A] border border-white/[0.08] rounded-md text-[#FF8C66] font-semibold">Del</kbd>
+                  <span className="text-[#9E9E9E]">Delete</span>
                 </span>
               </div>
             </div>
@@ -4543,22 +4559,22 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
           <div
             className={`${
               selectedItemIds.length > 0 ? 'hidden lg:grid' : 'grid'
-            } grid-cols-2 gap-1.5 bg-zinc-950 p-1.5 rounded-xl border border-zinc-800 shadow-inner`}
+            } grid-cols-2 gap-1.5 bento-card p-1.5`}
           >
             <button
               type="button"
               onClick={handleUndo}
               disabled={historyIndex <= 0}
-              className={`flex items-center justify-center space-x-1.5 py-2 px-3 rounded-lg text-xs font-mono font-bold transition-all ${
+              className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-mono font-semibold transition-all ${
                 historyIndex > 0
-                  ? 'bg-zinc-900 text-zinc-100 hover:text-white hover:bg-zinc-800 border border-zinc-700 active:scale-95 cursor-pointer'
-                  : 'bg-zinc-950 text-zinc-600 border border-zinc-900 opacity-45 cursor-not-allowed'
+                  ? 'bg-[#353535] text-[#DEDEDE] hover:text-white hover:bg-[#444444] border border-white/[0.08] active:scale-95 cursor-pointer'
+                  : 'bg-[#1B1B1B] text-[#555555] border border-white/[0.04] opacity-45 cursor-not-allowed'
               }`}
               title="Undo (Ctrl+Z / Cmd+Z)"
             >
-              <Undo2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <Undo2 className="w-3.5 h-3.5 text-[#DEDEDE] shrink-0" strokeWidth={1.75} />
               <span>Undo</span>
-              <kbd className="hidden sm:inline-block text-[9px] px-1 py-0.2 bg-zinc-950 border border-zinc-800 rounded text-zinc-400">
+              <kbd className="hidden sm:inline-block text-[9px] px-1 py-0.2 bg-[#171717] border border-white/[0.08] rounded text-[#9E9E9E]">
                 Ctrl+Z
               </kbd>
             </button>
@@ -4567,53 +4583,59 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
               type="button"
               onClick={handleRedo}
               disabled={historyIndex >= history.length - 1}
-              className={`flex items-center justify-center space-x-1.5 py-2 px-3 rounded-lg text-xs font-mono font-bold transition-all ${
+              className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-mono font-semibold transition-all ${
                 historyIndex < history.length - 1
-                  ? 'bg-zinc-900 text-zinc-100 hover:text-white hover:bg-zinc-800 border border-zinc-700 active:scale-95 cursor-pointer'
-                  : 'bg-zinc-950 text-zinc-600 border border-zinc-900 opacity-45 cursor-not-allowed'
+                  ? 'bg-[#353535] text-[#DEDEDE] hover:text-white hover:bg-[#444444] border border-white/[0.08] active:scale-95 cursor-pointer'
+                  : 'bg-[#1B1B1B] text-[#555555] border border-white/[0.04] opacity-45 cursor-not-allowed'
               }`}
               title="Redo (Ctrl+Shift+Z / Ctrl+Y / Cmd+Shift+Z)"
             >
-              <Redo2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <Redo2 className="w-3.5 h-3.5 text-[#DEDEDE] shrink-0" strokeWidth={1.75} />
               <span>Redo</span>
-              <kbd className="hidden sm:inline-block text-[9px] px-1 py-0.2 bg-zinc-950 border border-zinc-800 rounded text-zinc-400">
+              <kbd className="hidden sm:inline-block text-[9px] px-1 py-0.2 bg-[#171717] border border-white/[0.08] rounded text-[#9E9E9E]">
                 Ctrl+⇧+Z
               </kbd>
             </button>
           </div>
 
           {/* Side Panel Tab Selector */}
-          <div className="flex items-center space-x-1 bg-zinc-950 p-1 rounded-xl border border-zinc-800 shadow-inner">
+          <div className="flex items-center gap-1 bento-card p-1.5">
             <button
+              type="button"
               onClick={() => setActiveSideTab('inspector')}
-              className={`flex-1 py-2 px-2.5 rounded-lg text-xs font-bold uppercase tracking-wider font-mono flex items-center justify-center space-x-1.5 transition-all ${
+              title="Inspect and edit selected canvas elements"
+              className={`flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold font-mono flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 activeSideTab === 'inspector'
-                  ? 'bg-red-600 text-white shadow-lg'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-[#F25623] text-white shadow-sm'
+                  : 'text-[#9E9E9E] hover:text-[#DEDEDE]'
               }`}
             >
-              <Sliders className="w-3.5 h-3.5" />
+              <Sliders className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>Inspector</span>
               {selectedItemIds.length > 0 && (
-                <span className="text-[9px] px-1.5 py-0.2 bg-zinc-950/80 rounded-full font-bold">
+                <span className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold ${
+                  activeSideTab === 'inspector' ? 'bg-black/25 text-white' : 'bg-[#171717] text-[#DEDEDE]'
+                }`}>
                   {selectedItemIds.length}
                 </span>
               )}
             </button>
 
             <button
+              type="button"
               onClick={() => setActiveSideTab('tracker')}
-              className={`flex-1 py-2 px-2.5 rounded-lg text-xs font-bold uppercase tracking-wider font-mono flex items-center justify-center space-x-1.5 transition-all ${
+              title="View split digits & smart gap-fill log"
+              className={`flex-1 py-2 px-2.5 rounded-xl text-xs font-semibold font-mono flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                 activeSideTab === 'tracker'
-                  ? 'bg-amber-500 text-zinc-950 shadow-lg'
-                  : 'text-zinc-400 hover:text-amber-300'
+                  ? 'bg-[#E2B93B] text-[#171717] font-bold shadow-sm'
+                  : 'text-[#9E9E9E] hover:text-[#E8C468]'
               }`}
             >
-              <Split className="w-3.5 h-3.5" />
+              <Split className="w-3.5 h-3.5" strokeWidth={1.75} />
               <span>Modification Log</span>
               {modificationLogs.length > 0 && (
                 <span className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold ${
-                  activeSideTab === 'tracker' ? 'bg-zinc-950 text-amber-400' : 'bg-amber-500/30 text-amber-300'
+                  activeSideTab === 'tracker' ? 'bg-[#171717] text-[#E8C468]' : 'bg-[#E2B93B]/20 text-[#E8C468]'
                 }`}>
                   {modificationLogs.length}
                 </span>
@@ -4644,23 +4666,24 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             />
           ) : (
             /* Item Controls Card */
-            <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-5 shadow-xl">
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center justify-between mb-4 border-b border-zinc-800 pb-3">
-              <span className="flex items-center space-x-2">
-                <Sliders className="w-4 h-4 text-red-400" />
-                <span>Adobe Element Inspector</span>
+            <div className="bento-card p-5">
+            <h3 className="text-xs font-bold text-[#DEDEDE] flex items-center justify-between mb-4 border-b border-white/[0.06] pb-3">
+              <span className="flex items-center gap-2">
+                <Sliders className="w-4 h-4 text-[#F25623]" strokeWidth={1.75} />
+                <span>Element Inspector</span>
               </span>
               {selectedItemIds.length > 0 ? (
-                <span className="text-[10px] font-mono px-2 py-0.5 bg-red-600/10 text-red-400 border border-red-500/30 rounded font-bold">
+                <span className="text-[10px] font-mono px-2 py-0.5 bg-[#F25623]/15 text-[#FF8C66] border border-[#F25623]/30 rounded-lg font-bold">
                   {selectedItemIds.length} SELECTED
                 </span>
               ) : (
                 <button
                   type="button"
                   onClick={openAddModal}
-                  className="text-[10px] font-mono px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-bold uppercase flex items-center space-x-1 transition-colors cursor-pointer"
+                  title="Add Name or Number onto Sheet"
+                  className="text-[10px] font-mono px-2.5 py-1 bg-[#353535] hover:bg-[#464646] border border-[#6FCF97]/30 text-[#DEDEDE] rounded-xl font-semibold flex items-center gap-1 transition-colors cursor-pointer"
                 >
-                  <Plus className="w-3 h-3" />
+                  <Plus className="w-3 h-3 text-[#7CD4A0]" strokeWidth={1.75} />
                   <span>Add</span>
                 </button>
               )}
@@ -4669,12 +4692,12 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             {singleSelectedItem ? (
               /* Single Selection Controls */
               <div className="space-y-4">
-                <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-2">
-                  <div className="flex items-center justify-between text-[10px] text-zinc-500 uppercase font-mono">
+                <div className="bento-well p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[10px] text-[#9E9E9E] uppercase font-mono">
                     <span>Edit Text Content:</span>
                     {singleSelectedItem.isChestNumber && (
-                      <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 rounded flex items-center space-x-1">
-                        <Shirt className="w-2.5 h-2.5" />
+                      <span className="text-[9px] font-mono font-semibold px-2 py-0.5 bg-[#6FCF97]/12 text-[#7CD4A0] border border-[#6FCF97]/25 rounded-lg flex items-center gap-1">
+                        <Shirt className="w-2.5 h-2.5" strokeWidth={1.75} />
                         <span>CHEST NUMBER (FRONT)</span>
                       </span>
                     )}
@@ -4710,28 +4733,28 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                         }
                       }}
                       placeholder={singleSelectedItem.itemType === 'name' ? 'Name...' : 'Number...'}
-                      className="flex-1 min-w-0 bg-zinc-900 text-white text-sm font-black tracking-wide uppercase px-2.5 py-1.5 rounded border border-zinc-700 focus:border-cyan-400 focus:outline-none"
+                      className="flex-1 min-w-0 bg-[#242424] text-[#DEDEDE] text-sm font-bold tracking-wide uppercase px-2.5 py-1.5 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none"
                     />
                     <button
                       type="submit"
-                      className="px-2.5 py-1.5 bg-cyan-500 hover:bg-cyan-400 text-zinc-950 font-mono font-extrabold text-[11px] uppercase rounded transition-colors cursor-pointer shrink-0"
+                      className="px-3 py-1.5 bg-[#F25623] hover:bg-[#E04A19] text-white font-mono font-bold text-[11px] uppercase rounded-xl transition-colors cursor-pointer shrink-0"
                     >
                       Save
                     </button>
                   </form>
-                  <div className="text-xs text-red-400 font-mono flex items-center justify-between">
-                    <span>Design Code: {singleSelectedItem.designCode}</span>
+                  <div className="text-xs text-[#9E9E9E] font-mono flex items-center justify-between">
+                    <span>Design Code: <strong className="text-[#DEDEDE]">{singleSelectedItem.designCode}</strong></span>
                     {singleSelectedItem.isChestNumber && (
-                      <span className="text-emerald-400 font-bold">Front Chest</span>
+                      <span className="text-[#7CD4A0] font-semibold">Front Chest</span>
                     )}
                   </div>
                 </div>
 
                 {/* Free Angle Rotation Controls */}
-                <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-2">
+                <div className="bento-well p-3 space-y-2">
                   <div className="flex items-center justify-between text-xs font-mono">
-                    <span className="text-zinc-400 uppercase text-[10px] font-bold">Free Angle Rotation:</span>
-                    <strong className="text-red-400">{currentSelectionRotation}°</strong>
+                    <span className="text-[#9E9E9E] uppercase text-[10px] font-bold">Free Angle Rotation:</span>
+                    <strong className="text-[#FF8C66]">{currentSelectionRotation}°</strong>
                   </div>
 
                   <input
@@ -4755,19 +4778,20 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     onTouchEnd={handleRotationSliderCommit}
                     onKeyUp={handleRotationSliderCommit}
                     onBlur={handleRotationSliderCommit}
-                    className="w-full accent-red-500 cursor-pointer"
+                    className="w-full accent-[#F25623] cursor-pointer"
                     aria-label="Free Angle Rotation"
                   />
 
-                  <div className="grid grid-cols-4 gap-1 pt-1">
+                  <div className="grid grid-cols-4 gap-1.5 pt-1">
                     {[0, 90, 180, 270].map((angle) => (
                       <button
+                        type="button"
                         key={angle}
                         onClick={() => handleSetSelectedRotation(angle)}
-                        className={`py-1 text-[10px] font-mono font-bold rounded border ${
+                        className={`py-1 text-[10px] font-mono font-bold rounded-lg border cursor-pointer transition-colors ${
                           currentSelectionRotation % 360 === angle
-                            ? 'bg-red-600 text-white border-red-500'
-                            : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white'
+                            ? 'bg-[#F25623] text-white border-[#F25623]'
+                            : 'bg-[#242424] text-[#9E9E9E] border-white/[0.06] hover:text-[#DEDEDE]'
                         }`}
                       >
                         {angle}°
@@ -4782,19 +4806,20 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 {/* Name Ungroup Control (Straight & Curved Names) */}
                 {singleSelectedItem.itemType === 'name' &&
                   tokenizeNameCharacters(singleSelectedItem.customerName || '').filter((t) => t !== ' ').length > 1 && (
-                    <div className="bg-sky-950/30 border border-sky-500/40 p-3 rounded-lg space-y-2">
-                      <div className="flex items-center space-x-2 text-sky-300 text-xs font-bold uppercase font-mono">
-                        <Unlink className="w-4 h-4 text-sky-400" />
+                    <div className="bento-well border-white/[0.08] p-3 space-y-2">
+                      <div className="flex items-center gap-2 text-[#DEDEDE] text-xs font-bold font-mono">
+                        <Unlink className="w-4 h-4 text-[#F25623]" strokeWidth={1.75} />
                         <span>Name Ungrouping</span>
                       </div>
-                      <p className="text-[10px] text-sky-200/70 font-mono">
+                      <p className="text-[10px] text-[#9E9E9E] font-mono">
                         Ungroup "{singleSelectedItem.customerName}" into independent letters so each character can be moved, resized, or rotated individually.
                       </p>
                       <button
+                        type="button"
                         onClick={() => handleUngroupSelectedName(singleSelectedItem)}
-                        className="w-full py-2 bg-sky-500 hover:bg-sky-400 text-zinc-950 text-xs font-bold uppercase font-mono rounded shadow flex items-center justify-center space-x-1.5 transition-all"
+                        className="w-full py-2 bg-[#353535] hover:bg-[#4D4D4D] text-[#DEDEDE] text-xs font-semibold font-mono rounded-xl border border-white/[0.08] flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                       >
-                        <Unlink className="w-3.5 h-3.5" />
+                        <Unlink className="w-3.5 h-3.5 text-[#F25623]" strokeWidth={1.75} />
                         <span>Ungroup Name into Letters</span>
                       </button>
                     </div>
@@ -4802,19 +4827,20 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
                 {/* Digit Splitting Control for Multi-Digit Numbers */}
                 {singleSelectedItem.itemType === 'number' && singleSelectedItem.number.replace(/\D/g, '').length > 1 && (
-                  <div className="bg-amber-950/30 border border-amber-500/40 p-3 rounded-lg space-y-2">
-                    <div className="flex items-center space-x-2 text-amber-300 text-xs font-bold uppercase font-mono">
-                      <Split className="w-4 h-4 text-amber-400" />
+                  <div className="bg-[#E2B93B]/10 border border-[#E2B93B]/25 p-3 rounded-2xl space-y-2">
+                    <div className="flex items-center gap-2 text-[#E8C468] text-xs font-bold font-mono">
+                      <Split className="w-4 h-4" strokeWidth={1.75} />
                       <span>Multi-Digit Number Optimization</span>
                     </div>
-                    <p className="text-[10px] text-amber-200/70 font-mono">
+                    <p className="text-[10px] text-[#DEDEDE]/75 font-mono">
                       Split "{singleSelectedItem.number}" into independent movable digits to fill narrow DTF gaps and minimize film waste.
                     </p>
                     <button
+                      type="button"
                       onClick={() => handleSplitSelectedDigits()}
-                      className="w-full py-2 bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold uppercase font-mono rounded shadow flex items-center justify-center space-x-1.5 transition-all"
+                      className="w-full py-2 bg-[#E2B93B] hover:bg-[#EAC554] text-[#171717] text-xs font-bold font-mono rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                     >
-                      <Split className="w-3.5 h-3.5" />
+                      <Split className="w-3.5 h-3.5" strokeWidth={1.75} />
                       <span>Split into Single Digits</span>
                     </button>
                   </div>
@@ -4823,18 +4849,22 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 {/* Action Buttons */}
                 <div className="grid grid-cols-2 gap-2">
                   <button
+                    type="button"
                     onClick={handleDuplicateSelected}
-                    className="flex items-center justify-center space-x-1.5 p-2 bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 rounded text-zinc-200 text-xs font-semibold transition-all"
+                    title="Duplicate selected item"
+                    className="flex items-center justify-center gap-1.5 p-2.5 bg-[#222222] hover:bg-[#353535] border border-white/[0.06] rounded-xl text-[#DEDEDE] text-xs font-semibold transition-all cursor-pointer"
                   >
-                    <Copy className="w-3.5 h-3.5 text-emerald-400" />
+                    <Copy className="w-3.5 h-3.5 text-[#7CD4A0]" strokeWidth={1.75} />
                     <span className="text-[10px] uppercase font-mono">Duplicate</span>
                   </button>
 
                   <button
+                    type="button"
                     onClick={handleDeleteSelected}
-                    className="flex items-center justify-center space-x-1.5 p-2 bg-zinc-950 hover:bg-red-950/40 border border-zinc-800 hover:border-red-500/30 rounded text-zinc-200 hover:text-red-400 text-xs font-semibold transition-all"
+                    title="Delete selected item"
+                    className="flex items-center justify-center gap-1.5 p-2.5 bg-[#222222] hover:bg-[#EB5757]/15 border border-white/[0.06] hover:border-[#EB5757]/35 rounded-xl text-[#DEDEDE] hover:text-[#F29B9B] text-xs font-semibold transition-all cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                    <Trash2 className="w-3.5 h-3.5 text-[#EB5757]" strokeWidth={1.75} />
                     <span className="text-[10px] uppercase font-mono">Delete</span>
                   </button>
                 </div>
@@ -4844,17 +4874,17 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                   <button
                     type="button"
                     onClick={() => handleGenerateChestNumberForSelected()}
-                    className="w-full py-2 px-3 bg-gradient-to-r from-emerald-950/60 to-zinc-900 border border-emerald-500/50 hover:border-emerald-400 text-emerald-300 hover:text-white rounded text-xs font-bold font-mono uppercase flex items-center justify-center space-x-2 transition-all shadow-sm"
+                    className="w-full py-2.5 px-3 bg-[#6FCF97]/12 hover:bg-[#6FCF97]/20 border border-[#6FCF97]/30 text-[#7CD4A0] hover:text-[#98E2B7] rounded-xl text-xs font-semibold font-mono flex items-center justify-center gap-2 transition-all cursor-pointer"
                   >
-                    <Shirt className="w-3.5 h-3.5 text-emerald-400" />
+                    <Shirt className="w-3.5 h-3.5" strokeWidth={1.75} />
                     <span>Create Front Chest Number ({(singleSelectedItem.preset?.smallChestNumberHeightInches || 3.0).toFixed(1)}″)</span>
                   </button>
                 )}
 
                 {/* Manual Position Controls */}
-                <div className="grid grid-cols-2 gap-3 bg-zinc-950 p-3 rounded-lg border border-zinc-800 font-mono text-xs">
+                <div className="grid grid-cols-2 gap-3 bento-well p-3 font-mono text-xs">
                   <div>
-                    <label className="text-zinc-500 text-[10px] uppercase block mb-1">X Pos (Inches):</label>
+                    <label className="text-[#8E8E8E] text-[10px] uppercase block mb-1">X Pos (Inches):</label>
                     <input
                       type="number"
                       step="0.1"
@@ -4865,12 +4895,12 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                           prev.map((i) => (i.id === singleSelectedItem.id ? { ...i, x: val } : i))
                         );
                       }}
-                      className="w-full bg-zinc-900 text-white px-2 py-1 rounded border border-zinc-800 focus:outline-none"
+                      className="w-full bg-[#242424] text-[#DEDEDE] px-2.5 py-1.5 rounded-xl border border-white/[0.08] focus:border-[#F25623]/60 focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="text-zinc-500 text-[10px] uppercase block mb-1">Y Pos (Inches):</label>
+                    <label className="text-[#8E8E8E] text-[10px] uppercase block mb-1">Y Pos (Inches):</label>
                     <input
                       type="number"
                       step="0.1"
@@ -4881,13 +4911,13 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                           prev.map((i) => (i.id === singleSelectedItem.id ? { ...i, y: val } : i))
                         );
                       }}
-                      className="w-full bg-zinc-900 text-white px-2 py-1 rounded border border-zinc-800 focus:outline-none"
+                      className="w-full bg-[#242424] text-[#DEDEDE] px-2.5 py-1.5 rounded-xl border border-white/[0.08] focus:border-[#F25623]/60 focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="text-zinc-500 text-[10px] uppercase block mb-1">
-                      {singleSelectedItem.itemType === 'name' ? 'Name Width (Inches):' : singleSelectedItem.itemType === 'number' ? 'Number Width (Inches):' : 'Width (Inches):'}
+                    <label className="text-[#8E8E8E] text-[10px] uppercase block mb-1">
+                      {singleSelectedItem.itemType === 'name' ? 'Name Width (In):' : singleSelectedItem.itemType === 'number' ? 'Num Width (In):' : 'Width (In):'}
                     </label>
                     <input
                       type="number"
@@ -4901,13 +4931,13 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                           prev.map((i) => (i.id === singleSelectedItem.id ? { ...i, width: val } : i))
                         );
                       }}
-                      className="w-full bg-zinc-900 text-white px-2 py-1 rounded border border-zinc-800 focus:outline-none"
+                      className="w-full bg-[#242424] text-[#DEDEDE] px-2.5 py-1.5 rounded-xl border border-white/[0.08] focus:border-[#F25623]/60 focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="text-zinc-500 text-[10px] uppercase block mb-1">
-                      {singleSelectedItem.itemType === 'name' ? 'Name Height (Inches):' : singleSelectedItem.itemType === 'number' ? 'Number Height (Inches):' : 'Height (Inches):'}
+                    <label className="text-[#8E8E8E] text-[10px] uppercase block mb-1">
+                      {singleSelectedItem.itemType === 'name' ? 'Name Height (In):' : singleSelectedItem.itemType === 'number' ? 'Num Height (In):' : 'Height (In):'}
                     </label>
                     <input
                       type="number"
@@ -4928,7 +4958,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                           })
                         );
                       }}
-                      className="w-full bg-zinc-900 text-white px-2 py-1 rounded border border-zinc-800 focus:outline-none"
+                      className="w-full bg-[#242424] text-[#DEDEDE] px-2.5 py-1.5 rounded-xl border border-white/[0.08] focus:border-[#F25623]/60 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -4940,20 +4970,22 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 {renderAlignPalette()}
 
                 {/* Spacing Distribution */}
-                <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-2">
-                  <span className="text-zinc-400 text-[10px] uppercase font-bold block">
+                <div className="bento-well p-3 space-y-2">
+                  <span className="text-[#9E9E9E] text-[10px] uppercase font-bold block">
                     Distribute Equal Spacing:
                   </span>
                   <div className="grid grid-cols-2 gap-2">
                     <button
+                      type="button"
                       onClick={() => handleDistribute('horizontal')}
-                      className="p-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded text-[10px] font-bold text-zinc-300 hover:text-white uppercase"
+                      className="p-2 bg-[#252525] hover:bg-[#383838] border border-white/[0.06] rounded-xl text-[10px] font-bold text-[#DEDEDE] uppercase cursor-pointer"
                     >
                       Horizontally
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleDistribute('vertical')}
-                      className="p-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded text-[10px] font-bold text-zinc-300 hover:text-white uppercase"
+                      className="p-2 bg-[#252525] hover:bg-[#383838] border border-white/[0.06] rounded-xl text-[10px] font-bold text-[#DEDEDE] uppercase cursor-pointer"
                     >
                       Vertically
                     </button>
@@ -4961,75 +4993,83 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 </div>
 
                 {/* Unified Group Nudge & Scale Controls */}
-                <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-3">
-                  <span className="text-zinc-400 text-[10px] uppercase font-bold block">
+                <div className="bento-well p-3 space-y-3">
+                  <span className="text-[#9E9E9E] text-[10px] uppercase font-bold block">
                     Unified Group Position &amp; Nudge:
                   </span>
-                  <div className="grid grid-cols-4 gap-1">
+                  <div className="grid grid-cols-4 gap-1.5">
                     <button
+                      type="button"
                       onClick={() => handleGroupNudge(0, -0.1)}
-                      className="py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded text-[10px] font-bold text-zinc-300 hover:text-white"
+                      className="py-1.5 bg-[#252525] hover:bg-[#383838] border border-white/[0.06] rounded-lg text-[10px] font-bold text-[#DEDEDE] cursor-pointer"
                     >
-                      ↑ Up 0.1"
+                      ↑ 0.1"
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleGroupNudge(0, 0.1)}
-                      className="py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded text-[10px] font-bold text-zinc-300 hover:text-white"
+                      className="py-1.5 bg-[#252525] hover:bg-[#383838] border border-white/[0.06] rounded-lg text-[10px] font-bold text-[#DEDEDE] cursor-pointer"
                     >
-                      ↓ Down 0.1"
+                      ↓ 0.1"
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleGroupNudge(-0.1, 0)}
-                      className="py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded text-[10px] font-bold text-zinc-300 hover:text-white"
+                      className="py-1.5 bg-[#252525] hover:bg-[#383838] border border-white/[0.06] rounded-lg text-[10px] font-bold text-[#DEDEDE] cursor-pointer"
                     >
-                      ← Left 0.1"
+                      ← 0.1"
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleGroupNudge(0.1, 0)}
-                      className="py-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded text-[10px] font-bold text-zinc-300 hover:text-white"
+                      className="py-1.5 bg-[#252525] hover:bg-[#383838] border border-white/[0.06] rounded-lg text-[10px] font-bold text-[#DEDEDE] cursor-pointer"
                     >
-                      → Right 0.1"
+                      → 0.1"
                     </button>
                   </div>
 
                   {/* Independent Width & Height Group Scaling */}
-                  <div className="space-y-2 pt-1 border-t border-zinc-900">
-                    <span className="text-cyan-400 text-[10px] uppercase font-bold block">
+                  <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+                    <span className="text-[#DEDEDE] text-[10px] uppercase font-bold block">
                       Independent Group Scaling:
                     </span>
                     <div className="grid grid-cols-2 gap-2">
-                      <div className="bg-zinc-900/80 p-2 rounded border border-zinc-800 space-y-1">
-                        <span className="text-zinc-400 text-[9px] uppercase font-bold block">Group Width Only:</span>
+                      <div className="bg-[#242424] p-2 rounded-xl border border-white/[0.06] space-y-1">
+                        <span className="text-[#9E9E9E] text-[9px] uppercase font-bold block">Group Width Only:</span>
                         <div className="grid grid-cols-2 gap-1">
                           <button
+                            type="button"
                             onClick={() => handleGroupScaleWidth(0.95)}
-                            className="py-1 bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 rounded text-[10px] font-bold text-cyan-400 hover:text-cyan-300"
+                            className="py-1 bg-[#171717] hover:bg-[#353535] border border-white/[0.06] rounded-lg text-[10px] font-bold text-[#DEDEDE] cursor-pointer"
                           >
-                            Width -5%
+                            W -5%
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleGroupScaleWidth(1.05)}
-                            className="py-1 bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 rounded text-[10px] font-bold text-cyan-400 hover:text-cyan-300"
+                            className="py-1 bg-[#171717] hover:bg-[#353535] border border-white/[0.06] rounded-lg text-[10px] font-bold text-[#DEDEDE] cursor-pointer"
                           >
-                            Width +5%
+                            W +5%
                           </button>
                         </div>
                       </div>
 
-                      <div className="bg-zinc-900/80 p-2 rounded border border-zinc-800 space-y-1">
-                        <span className="text-zinc-400 text-[9px] uppercase font-bold block">Group Height Only:</span>
+                      <div className="bg-[#242424] p-2 rounded-xl border border-white/[0.06] space-y-1">
+                        <span className="text-[#9E9E9E] text-[9px] uppercase font-bold block">Group Height Only:</span>
                         <div className="grid grid-cols-2 gap-1">
                           <button
+                            type="button"
                             onClick={() => handleGroupScaleHeight(0.95)}
-                            className="py-1 bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 rounded text-[10px] font-bold text-cyan-400 hover:text-cyan-300"
+                            className="py-1 bg-[#171717] hover:bg-[#353535] border border-white/[0.06] rounded-lg text-[10px] font-bold text-[#DEDEDE] cursor-pointer"
                           >
-                            Height -5%
+                            H -5%
                           </button>
                           <button
+                            type="button"
                             onClick={() => handleGroupScaleHeight(1.05)}
-                            className="py-1 bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 rounded text-[10px] font-bold text-cyan-400 hover:text-cyan-300"
+                            className="py-1 bg-[#171717] hover:bg-[#353535] border border-white/[0.06] rounded-lg text-[10px] font-bold text-[#DEDEDE] cursor-pointer"
                           >
-                            Height +5%
+                            H +5%
                           </button>
                         </div>
                       </div>
@@ -5037,14 +5077,16 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
                     <div className="grid grid-cols-2 gap-2 pt-1">
                       <button
+                        type="button"
                         onClick={() => handleGroupScale(0.95)}
-                        className="py-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded text-[10px] font-bold text-amber-400 hover:text-amber-300"
+                        className="py-1.5 bg-[#242424] hover:bg-[#353535] border border-white/[0.06] rounded-xl text-[10px] font-bold text-[#E8C468] cursor-pointer"
                       >
                         Uniform Scale (-5%)
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleGroupScale(1.05)}
-                        className="py-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded text-[10px] font-bold text-amber-400 hover:text-amber-300"
+                        className="py-1.5 bg-[#242424] hover:bg-[#353535] border border-white/[0.06] rounded-xl text-[10px] font-bold text-[#E8C468] cursor-pointer"
                       >
                         Uniform Scale (+5%)
                       </button>
@@ -5052,20 +5094,20 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                   </div>
 
                   {/* Batch Set Exact Dimensions */}
-                  <div className="space-y-2 pt-2 border-t border-zinc-900">
-                    <span className="text-zinc-400 text-[10px] uppercase font-bold block">
+                  <div className="space-y-2 pt-2 border-t border-white/[0.06]">
+                    <span className="text-[#9E9E9E] text-[10px] uppercase font-bold block">
                       Batch Dimension Inputs:
                     </span>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="text-zinc-500 text-[9px] uppercase block mb-1">Set Width (All):</label>
+                        <label className="text-[#8E8E8E] text-[9px] uppercase block mb-1">Set Width (All):</label>
                         <div className="flex space-x-1">
                           <input
                             type="number"
                             step="0.25"
                             placeholder='14.0"'
                             id="batch-width-input"
-                            className="w-full bg-zinc-900 text-white px-2 py-1 rounded border border-zinc-800 text-xs focus:outline-none"
+                            className="w-full bg-[#242424] text-[#DEDEDE] px-2.5 py-1.5 rounded-xl border border-white/[0.08] text-xs focus:border-[#F25623]/60 focus:outline-none"
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
                                 const val = parseFloat((e.target as HTMLInputElement).value);
@@ -5076,14 +5118,14 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                         </div>
                       </div>
                       <div>
-                        <label className="text-zinc-500 text-[9px] uppercase block mb-1">Set Height (All):</label>
+                        <label className="text-[#8E8E8E] text-[9px] uppercase block mb-1">Set Height (All):</label>
                         <div className="flex space-x-1">
                           <input
                             type="number"
                             step="0.25"
                             placeholder='2.5"'
                             id="batch-height-input"
-                            className="w-full bg-zinc-900 text-white px-2 py-1 rounded border border-zinc-800 text-xs focus:outline-none"
+                            className="w-full bg-[#242424] text-[#DEDEDE] px-2.5 py-1.5 rounded-xl border border-white/[0.08] text-xs focus:border-[#F25623]/60 focus:outline-none"
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
                                 const val = parseFloat((e.target as HTMLInputElement).value);
@@ -5119,31 +5161,33 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                   return (
                     <div className="space-y-3">
                       {(multiCharNames.length > 0 || selectedNames.length >= 2) && (
-                        <div className="bg-sky-950/30 border border-sky-500/40 p-3 rounded-lg space-y-2">
-                          <div className="flex items-center space-x-2 text-sky-300 text-xs font-bold uppercase font-mono">
-                            <Unlink className="w-4 h-4 text-sky-400" />
+                        <div className="bento-well border-white/[0.08] p-3 space-y-2">
+                          <div className="flex items-center gap-2 text-[#DEDEDE] text-xs font-bold font-mono">
+                            <Unlink className="w-4 h-4 text-[#F25623]" strokeWidth={1.75} />
                             <span>Name Ungrouping &amp; Grouping</span>
                           </div>
 
                           <div className="grid grid-cols-2 gap-2">
                             {multiCharNames.length > 0 && (
                               <button
+                                type="button"
                                 onClick={() => handleUngroupSelectedName()}
-                                className="py-1.5 px-2 bg-sky-500 hover:bg-sky-400 text-zinc-950 text-[10px] font-bold uppercase font-mono rounded shadow flex items-center justify-center space-x-1"
+                                className="py-1.5 px-2 bg-[#353535] hover:bg-[#4D4D4D] text-[#DEDEDE] text-[10px] font-bold uppercase font-mono rounded-xl border border-white/[0.08] flex items-center justify-center gap-1 cursor-pointer"
                                 title="Ungroup selected names into independent editable letters"
                               >
-                                <Unlink className="w-3.5 h-3.5" />
+                                <Unlink className="w-3.5 h-3.5 text-[#F25623]" strokeWidth={1.75} />
                                 <span>Ungroup ({multiCharNames.length})</span>
                               </button>
                             )}
 
                             {selectedNames.length >= 2 && (
                               <button
+                                type="button"
                                 onClick={handleMergeSelectedNames}
-                                className="py-1.5 px-2 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-[10px] font-bold uppercase font-mono rounded shadow flex items-center justify-center space-x-1"
+                                className="py-1.5 px-2 bg-[#6FCF97]/20 hover:bg-[#6FCF97]/30 text-[#98E2B7] text-[10px] font-bold uppercase font-mono rounded-xl border border-[#6FCF97]/35 flex items-center justify-center gap-1 cursor-pointer"
                                 title="Merge selected letters/parts left-to-right into a single grouped name"
                               >
-                                <Link className="w-3.5 h-3.5" />
+                                <Link className="w-3.5 h-3.5" strokeWidth={1.75} />
                                 <span>Group Name ({selectedNames.length})</span>
                               </button>
                             )}
@@ -5152,31 +5196,33 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                       )}
 
                       {(multiDigitNumbers.length > 0 || selectedNumbers.length >= 2) && (
-                        <div className="bg-amber-950/30 border border-amber-500/40 p-3 rounded-lg space-y-2">
-                          <div className="flex items-center space-x-2 text-amber-300 text-xs font-bold uppercase font-mono">
-                            <Split className="w-4 h-4 text-amber-400" />
+                        <div className="bg-[#E2B93B]/10 border border-[#E2B93B]/25 p-3 rounded-2xl space-y-2">
+                          <div className="flex items-center gap-2 text-[#E8C468] text-xs font-bold font-mono">
+                            <Split className="w-4 h-4" strokeWidth={1.75} />
                             <span>Digit Splitting &amp; Merging</span>
                           </div>
 
                           <div className="grid grid-cols-2 gap-2">
                             {multiDigitNumbers.length > 0 && (
                               <button
+                                type="button"
                                 onClick={() => handleSplitSelectedDigits()}
-                                className="py-1.5 px-2 bg-amber-500 hover:bg-amber-400 text-zinc-950 text-[10px] font-bold uppercase font-mono rounded shadow flex items-center justify-center space-x-1"
+                                className="py-1.5 px-2 bg-[#E2B93B] hover:bg-[#EAC554] text-[#171717] text-[10px] font-bold uppercase font-mono rounded-xl flex items-center justify-center gap-1 cursor-pointer"
                                 title="Split all selected multi-digit numbers into independent digits"
                               >
-                                <Unlink className="w-3.5 h-3.5" />
+                                <Unlink className="w-3.5 h-3.5" strokeWidth={1.75} />
                                 <span>Split Digits ({multiDigitNumbers.length})</span>
                               </button>
                             )}
 
                             {selectedNumbers.length >= 2 && (
                               <button
+                                type="button"
                                 onClick={handleMergeSelectedDigits}
-                                className="py-1.5 px-2 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-[10px] font-bold uppercase font-mono rounded shadow flex items-center justify-center space-x-1"
+                                className="py-1.5 px-2 bg-[#6FCF97]/20 hover:bg-[#6FCF97]/30 text-[#98E2B7] text-[10px] font-bold uppercase font-mono rounded-xl border border-[#6FCF97]/35 flex items-center justify-center gap-1 cursor-pointer"
                                 title="Merge selected single digits left-to-right into a single number item"
                               >
-                                <Link className="w-3.5 h-3.5" />
+                                <Link className="w-3.5 h-3.5" strokeWidth={1.75} />
                                 <span>Merge Digits ({selectedNumbers.length})</span>
                               </button>
                             )}
@@ -5188,12 +5234,12 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 })()}
 
                 {/* Batch Free Angle Rotation */}
-                <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-2">
+                <div className="bento-well p-3 space-y-2">
                   <div className="flex items-center justify-between text-xs font-mono">
-                    <span className="text-zinc-400 uppercase text-[10px] font-bold">
+                    <span className="text-[#9E9E9E] uppercase text-[10px] font-bold">
                       Free Angle Rotation:
                     </span>
-                    <strong className="text-red-400">{currentSelectionRotation}°</strong>
+                    <strong className="text-[#FF8C66]">{currentSelectionRotation}°</strong>
                   </div>
 
                   <input
@@ -5217,19 +5263,20 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     onTouchEnd={handleRotationSliderCommit}
                     onKeyUp={handleRotationSliderCommit}
                     onBlur={handleRotationSliderCommit}
-                    className="w-full accent-red-500 cursor-pointer"
+                    className="w-full accent-[#F25623] cursor-pointer"
                     aria-label="Free Angle Rotation"
                   />
 
-                  <div className="grid grid-cols-4 gap-1 pt-1">
+                  <div className="grid grid-cols-4 gap-1.5 pt-1">
                     {[0, 90, 180, 270].map((angle) => (
                       <button
+                        type="button"
                         key={angle}
                         onClick={() => handleSetSelectedRotation(angle)}
-                        className={`py-1 text-[10px] font-mono font-bold rounded border ${
+                        className={`py-1 text-[10px] font-mono font-bold rounded-lg border cursor-pointer transition-colors ${
                           currentSelectionRotation % 360 === angle
-                            ? 'bg-red-600 text-white border-red-500'
-                            : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white'
+                            ? 'bg-[#F25623] text-white border-[#F25623]'
+                            : 'bg-[#242424] text-[#9E9E9E] border-white/[0.06] hover:text-[#DEDEDE]'
                         }`}
                       >
                         {angle}°
@@ -5241,39 +5288,41 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 {/* Batch Actions */}
                 <div className="grid grid-cols-2 gap-2 pt-2">
                   <button
+                    type="button"
                     onClick={handleDuplicateSelected}
-                    className="py-2 bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 rounded text-emerald-400 text-[10px] font-bold uppercase flex items-center justify-center space-x-1"
+                    className="py-2.5 bg-[#222222] hover:bg-[#353535] border border-white/[0.06] rounded-xl text-[#7CD4A0] text-[10px] font-bold uppercase flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Copy className="w-3.5 h-3.5" />
+                    <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
                     <span>Duplicate All</span>
                   </button>
 
                   <button
+                    type="button"
                     onClick={handleDeleteSelected}
-                    className="py-2 bg-zinc-950 hover:bg-red-950/40 border border-zinc-800 text-red-400 text-[10px] font-bold uppercase flex items-center justify-center space-x-1"
+                    className="py-2.5 bg-[#222222] hover:bg-[#EB5757]/15 border border-white/[0.06] hover:border-[#EB5757]/35 rounded-xl text-[#F29B9B] text-[10px] font-bold uppercase flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                     <span>Delete All</span>
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="bg-zinc-950 p-6 sm:p-8 rounded-lg border border-dashed border-zinc-800 text-center space-y-4">
+              <div className="bento-well p-6 sm:p-7 border-dashed border-white/[0.1] text-center space-y-4">
                 <div>
-                  <MousePointer className="w-8 h-8 text-zinc-600 mx-auto mb-2" />
-                  <p className="text-xs text-zinc-400 font-bold uppercase tracking-wider">No Element Selected</p>
-                  <p className="text-[11px] text-zinc-500 mt-1 font-mono">
+                  <MousePointer className="w-8 h-8 text-[#666666] mx-auto mb-2" strokeWidth={1.75} />
+                  <p className="text-xs text-[#DEDEDE] font-bold uppercase tracking-wider">No Element Selected</p>
+                  <p className="text-[11px] text-[#8E8E8E] mt-1 font-mono">
                     Click or drag a selection marquee box over elements to inspect, move, or rotate.
                   </p>
                 </div>
 
-                <div className="pt-2 border-t border-zinc-900">
+                <div className="pt-2 border-t border-white/[0.06]">
                   <button
                     type="button"
                     onClick={openAddModal}
-                    className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-wider rounded-lg shadow-lg shadow-emerald-900/25 flex items-center justify-center space-x-2 transition-all cursor-pointer active:scale-95"
+                    className="w-full py-2.5 px-4 bg-[#353535] hover:bg-[#464646] border border-[#6FCF97]/35 text-[#DEDEDE] text-xs font-semibold rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-95"
                   >
-                    <Plus className="w-4 h-4" />
+                    <Plus className="w-4 h-4 text-[#7CD4A0]" strokeWidth={1.75} />
                     <span>Add Name / Number</span>
                   </button>
                 </div>
@@ -5301,71 +5350,71 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             };
 
             return (
-              <div className="bg-zinc-900 rounded-xl border border-zinc-800 p-5 shadow-xl font-mono text-xs space-y-3">
-                <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-wider mb-2 flex items-center justify-between">
+              <div className="bento-card p-5 font-mono text-xs space-y-3">
+                <h3 className="text-xs font-bold text-[#DEDEDE] mb-2 flex items-center justify-between font-sans">
                   <span>DTF Roll Print Stats</span>
-                  <div className="flex items-center space-x-2">
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => {
                         setCostRateDraft(String(activeCostRateTk));
                         setIsEditingCostRate((prev) => !prev);
                       }}
-                      className="flex items-center space-x-1 px-2 py-0.5 rounded border border-zinc-700 bg-zinc-950 hover:bg-zinc-800 text-[10px] text-zinc-300 hover:text-white transition-colors"
+                      className="flex items-center gap-1 px-2 py-1 rounded-xl border border-white/[0.08] bg-[#1B1B1B] hover:bg-[#353535] text-[10px] font-mono text-[#DEDEDE] transition-colors cursor-pointer"
                       title="Change Taka rate per 39 inches"
                     >
-                      <Settings className="w-3 h-3 text-emerald-400" />
+                      <Settings className="w-3 h-3 text-[#7CD4A0]" strokeWidth={1.75} />
                       <span>Rate</span>
                     </button>
-                    <span className="text-red-400">{rollWidthInches}" Width</span>
+                    <span className="text-[#FF8C66] font-mono font-bold">{rollWidthInches}" Width</span>
                   </div>
                 </h3>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800">
-                    <div className="text-[10px] text-zinc-500 uppercase">Total Roll Inches</div>
-                    <div className="text-lg font-black text-white mt-0.5">
-                      {metrics.totalRollLengthInches}" <span className="text-xs text-zinc-500 font-normal">({metrics.totalRollLengthMeters}m)</span>
+                  <div className="bento-well p-3">
+                    <div className="text-[10px] text-[#8E8E8E] uppercase">Total Roll Inches</div>
+                    <div className="text-lg font-bold text-[#DEDEDE] mt-0.5 tabular-nums">
+                      {metrics.totalRollLengthInches}" <span className="text-xs text-[#8E8E8E] font-normal">({metrics.totalRollLengthMeters}m)</span>
                     </div>
                   </div>
 
-                  <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800">
-                    <div className="text-[10px] text-zinc-500 uppercase">Efficiency %</div>
-                    <div className="text-lg font-black text-emerald-400 mt-0.5">
+                  <div className="bento-well p-3">
+                    <div className="text-[10px] text-[#8E8E8E] uppercase">Efficiency %</div>
+                    <div className="text-lg font-bold text-[#7CD4A0] mt-0.5 tabular-nums">
                       {metrics.efficiencyPercentage}%
                     </div>
                   </div>
                 </div>
 
-                <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 space-y-1.5 text-zinc-400">
+                <div className="bento-well p-3 space-y-1.5 text-[#9E9E9E]">
                   <div className="flex justify-between">
                     <span>Total Items Packed:</span>
-                    <strong className="text-white">{metrics.totalNamesCount} Names / {metrics.totalNumbersCount} Numbers</strong>
+                    <strong className="text-[#DEDEDE]">{metrics.totalNamesCount} Names / {metrics.totalNumbersCount} Numbers</strong>
                   </div>
                   <div className="flex justify-between">
                     <span>Film Waste:</span>
-                    <strong className="text-amber-400">{metrics.wastePercentage}%</strong>
+                    <strong className="text-[#E8C468]">{metrics.wastePercentage}%</strong>
                   </div>
                   <div className="flex justify-between">
                     <span>Est. Print Time:</span>
-                    <strong className="text-red-400">~{metrics.estimatedPrintTimeMinutes} Mins</strong>
+                    <strong className="text-[#FF8C66]">~{metrics.estimatedPrintTimeMinutes} Mins</strong>
                   </div>
-                  <div className="flex justify-between items-center border-t border-zinc-800 pt-1.5 mt-1.5">
+                  <div className="flex justify-between items-center border-t border-white/[0.06] pt-1.5 mt-1.5">
                     <span>
-                      Est. Cost <span className="text-[10px] text-zinc-500">({activeCostRateTk} Tk/39")</span>:
+                      Est. Cost <span className="text-[10px] text-[#8E8E8E]">({activeCostRateTk} Tk/39")</span>:
                     </span>
-                    <strong className="text-emerald-400 text-sm">{activeEstimatedCostTk} Tk</strong>
+                    <strong className="text-[#7CD4A0] text-sm">{activeEstimatedCostTk} Tk</strong>
                   </div>
                 </div>
 
                 {isEditingCostRate && (
                   <form
                     onSubmit={handleSaveCostRate}
-                    className="bg-zinc-950 p-3 rounded-lg border border-emerald-500/40 space-y-2.5"
+                    className="bento-well p-3 border-[#6FCF97]/30 space-y-2.5"
                   >
-                    <div className="flex items-center justify-between text-[10px] uppercase font-bold text-emerald-300">
+                    <div className="flex items-center justify-between text-[10px] uppercase font-bold text-[#7CD4A0]">
                       <span>Cost Rate Settings (Tk / 39")</span>
-                      <span className="text-zinc-400 font-normal">~{perInchRateTk} Tk/in</span>
+                      <span className="text-[#9E9E9E] font-normal">~{perInchRateTk} Tk/in</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <input
@@ -5374,12 +5423,12 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                         step="1"
                         value={costRateDraft}
                         onChange={(e) => setCostRateDraft(e.target.value)}
-                        className="flex-1 bg-zinc-900 text-white px-2.5 py-1.5 rounded border border-zinc-700 focus:border-emerald-400 focus:outline-none text-xs font-bold"
+                        className="flex-1 bg-[#242424] text-[#DEDEDE] px-2.5 py-1.5 rounded-xl border border-white/[0.08] focus:border-[#6FCF97]/60 focus:outline-none text-xs font-bold"
                         placeholder="290"
                       />
                       <button
                         type="submit"
-                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-bold uppercase text-[10px]"
+                        className="px-3 py-1.5 bg-[#6FCF97]/25 hover:bg-[#6FCF97]/35 text-[#98E2B7] border border-[#6FCF97]/40 rounded-xl font-bold uppercase text-[10px] cursor-pointer"
                       >
                         Save
                       </button>
@@ -5393,7 +5442,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                           });
                           setIsEditingCostRate(false);
                         }}
-                        className="px-2 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded font-bold uppercase text-[10px]"
+                        className="px-2.5 py-1.5 bg-[#2E2E2E] hover:bg-[#404040] text-[#DEDEDE] rounded-xl font-bold uppercase text-[10px] cursor-pointer"
                         title="Reset to 290 Tk per 39 inches"
                       >
                         290
@@ -5415,39 +5464,41 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
           onClick={() => setIsAddModalOpen(false)}
         >
           <div
-            className="bg-zinc-900 border border-zinc-700 rounded-2xl shadow-2xl w-full max-w-md max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden"
+            className="bento-shell w-full max-w-md max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/70 shrink-0">
-              <div className="flex items-center space-x-2">
-                <div className="p-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
-                  <Plus className="w-4 h-4" />
+            <div className="px-5 py-4 border-b border-white/[0.06] flex items-center justify-between bg-[#242424] shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-[#353535] border border-[#6FCF97]/30 text-[#7CD4A0]">
+                  <Plus className="w-4 h-4" strokeWidth={1.75} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                  <h3 className="text-sm font-bold text-[#DEDEDE]">
                     Add New Name / Number
                   </h3>
-                  <p className="text-[10px] text-zinc-400 font-mono">
+                  <p className="text-[11px] text-[#9E9E9E] font-mono">
                     Auto-places in open sheet space without moving existing items.
                   </p>
                 </div>
               </div>
               <button
                 type="button"
+                aria-label="Close Add modal"
+                title="Close"
                 onClick={() => setIsAddModalOpen(false)}
-                className="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-zinc-800"
+                className="p-2 text-[#9E9E9E] hover:text-white rounded-xl hover:bg-[#3A3A3A] cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
             </div>
 
             <form onSubmit={handleAddNewCanvasItem} className="p-5 space-y-4 font-mono text-xs overflow-y-auto overscroll-contain flex-1 min-h-0">
               {/* Item Type Selector */}
               <div>
-                <label className="text-[10px] text-zinc-400 uppercase font-bold block mb-1.5">
+                <label className="text-[10px] text-[#9E9E9E] uppercase font-bold block mb-1.5">
                   Item Type
                 </label>
-                <div className="grid grid-cols-3 gap-1.5 bg-zinc-950 p-1 rounded-lg border border-zinc-800">
+                <div className="grid grid-cols-3 gap-1.5 bg-[#171717] p-1 rounded-xl border border-white/[0.06]">
                   {(
                     [
                       { id: 'both', label: 'Name + Num' },
@@ -5462,10 +5513,10 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                         setAddMode(opt.id);
                         setAddFormError('');
                       }}
-                      className={`py-1.5 px-2 rounded text-[11px] font-bold uppercase transition-all ${
+                      className={`py-1.5 px-2 rounded-lg text-[11px] font-bold uppercase transition-all cursor-pointer ${
                         addMode === opt.id
-                          ? 'bg-emerald-600 text-white shadow'
-                          : 'text-zinc-400 hover:text-white'
+                          ? 'bg-[#F25623] text-white shadow-sm'
+                          : 'text-[#9E9E9E] hover:text-[#DEDEDE]'
                       }`}
                     >
                       {opt.label}
@@ -5476,7 +5527,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
               {/* Design / Font Selector */}
               <div>
-                <label className="text-[10px] text-zinc-400 uppercase font-bold block mb-1.5">
+                <label className="text-[10px] text-[#9E9E9E] uppercase font-bold block mb-1.5">
                   Design / Font Preset
                 </label>
                 <select
@@ -5489,7 +5540,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                       setAddChestNumber(Boolean(matched.hasSmallChestNumber));
                     }
                   }}
-                  className="w-full bg-zinc-950 text-white px-3 py-2 rounded-lg border border-zinc-700 focus:border-emerald-400 focus:outline-none text-xs"
+                  className="w-full bg-[#171717] text-[#DEDEDE] px-3 py-2 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none text-xs"
                 >
                   {availablePresets.map((p) => (
                     <option key={p.id} value={p.code}>
@@ -5503,7 +5554,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {addMode !== 'number' && (
                   <div className={addMode === 'name' ? 'sm:col-span-2' : ''}>
-                    <label className="text-[10px] text-zinc-400 uppercase font-bold block mb-1.5">
+                    <label className="text-[10px] text-[#9E9E9E] uppercase font-bold block mb-1.5">
                       Name
                     </label>
                     <input
@@ -5515,14 +5566,14 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                         setAddFormError('');
                       }}
                       placeholder="e.g. NEYMAR JR"
-                      className="w-full bg-zinc-950 text-white px-3 py-2 rounded-lg border border-zinc-700 focus:border-emerald-400 focus:outline-none uppercase font-bold"
+                      className="w-full bg-[#171717] text-[#DEDEDE] px-3 py-2 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none uppercase font-bold"
                     />
                   </div>
                 )}
 
                 {addMode !== 'name' && (
                   <div className={addMode === 'number' ? 'sm:col-span-2' : ''}>
-                    <label className="text-[10px] text-zinc-400 uppercase font-bold block mb-1.5">
+                    <label className="text-[10px] text-[#9E9E9E] uppercase font-bold block mb-1.5">
                       Number
                     </label>
                     <input
@@ -5534,7 +5585,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                         setAddFormError('');
                       }}
                       placeholder="e.g. 10"
-                      className="w-full bg-zinc-950 text-white px-3 py-2 rounded-lg border border-zinc-700 focus:border-emerald-400 focus:outline-none uppercase font-bold"
+                      className="w-full bg-[#171717] text-[#DEDEDE] px-3 py-2 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none uppercase font-bold"
                     />
                   </div>
                 )}
@@ -5543,13 +5594,13 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
               {/* Size & Chest Number Options */}
               <div className="grid grid-cols-2 gap-3 items-end">
                 <div>
-                  <label className="text-[10px] text-zinc-400 uppercase font-bold block mb-1.5">
+                  <label className="text-[10px] text-[#9E9E9E] uppercase font-bold block mb-1.5">
                     Garment Size
                   </label>
                   <select
                     value={addGarmentSize}
                     onChange={(e) => setAddGarmentSize(e.target.value as GarmentSize)}
-                    className="w-full bg-zinc-950 text-white px-2.5 py-2 rounded-lg border border-zinc-700 focus:border-emerald-400 focus:outline-none text-xs"
+                    className="w-full bg-[#171717] text-[#DEDEDE] px-2.5 py-2 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none text-xs"
                   >
                     <option value="Adult">Adult (100%)</option>
                     <option value="Youth">Youth (80%)</option>
@@ -5558,37 +5609,37 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                 </div>
 
                 {addMode !== 'name' && (
-                  <label className="flex items-center space-x-2 bg-zinc-950 px-3 py-2 rounded-lg border border-zinc-800 cursor-pointer">
+                  <label className="flex items-center gap-2 bg-[#171717] px-3 py-2 rounded-xl border border-white/[0.08] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={addChestNumber}
                       onChange={(e) => setAddChestNumber(e.target.checked)}
-                      className="accent-emerald-500"
+                      className="accent-[#6FCF97]"
                     />
-                    <span className="text-[11px] text-zinc-200 font-bold">+ Front Chest #</span>
+                    <span className="text-[11px] text-[#DEDEDE] font-bold">+ Front Chest #</span>
                   </label>
                 )}
               </div>
 
               {addFormError && (
-                <div className="text-red-400 text-[11px] bg-red-950/40 border border-red-500/30 px-3 py-2 rounded-lg">
+                <div className="text-[#F29B9B] text-[11px] bg-[#EB5757]/12 border border-[#EB5757]/30 px-3 py-2 rounded-xl">
                   {addFormError}
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-800">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.06]">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-bold uppercase"
+                  className="px-4 py-2 rounded-xl bg-[#353535] hover:bg-[#444444] text-[#DEDEDE] text-xs font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold uppercase flex items-center space-x-1.5 shadow-lg shadow-emerald-900/20"
+                  className="px-4 py-2 rounded-xl bg-[#F25623] hover:bg-[#E04A19] text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-3.5 h-3.5" strokeWidth={1.75} />
                   <span>Add to Sheet</span>
                 </button>
               </div>

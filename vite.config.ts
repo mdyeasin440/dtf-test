@@ -18,9 +18,9 @@ export default defineConfig(() => {
           name: 'Spidey Jersey',
           short_name: 'SpideyJersey',
           description:
-            'DTF printing sheet layout generator for football jersey names and numbers with design preset mapping, 39 inch auto-nesting engine, and 300 DPI export.',
-          theme_color: '#09090b',
-          background_color: '#09090b',
+            'DTF printing sheet layout generator for football jersey names and numbers with design preset mapping, 23 inch auto-nesting engine, and 300 DPI export.',
+          theme_color: '#171717',
+          background_color: '#171717',
           display: 'standalone',
           start_url: '/',
           scope: '/',

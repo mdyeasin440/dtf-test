@@ -745,137 +745,149 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Top Header Controls */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+      <div className="bento-shell p-5 sm:p-6 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tighter text-white uppercase flex items-center space-x-2">
-            <Layers className="w-6 h-6 text-red-500" />
-            <span>Design & Font Management Database</span>
+          <h1 className="text-xl font-bold tracking-tight text-[#DEDEDE] flex items-center gap-2.5">
+            <span className="w-9 h-9 rounded-xl bg-[#353535] border border-white/[0.08] flex items-center justify-center shrink-0">
+              <Layers className="w-5 h-5 text-[#F25623]" strokeWidth={1.75} />
+            </span>
+            <span>Design &amp; Font Management Database</span>
           </h1>
-          <p className="text-xs text-zinc-400 font-mono mt-1">
-            Store, map, and edit team fonts, colors, strokes, and vector styles for football clubs & custom design codes.
+          <p className="text-xs text-[#9E9E9E] mt-1.5">
+            Store, map, and edit team fonts, colors, strokes, and vector styles for football clubs &amp; custom design codes.
           </p>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
+            type="button"
             onClick={handleOpenDiagnostics}
             title="Inspect Cloudflare D1 database connection, table columns, and schema"
-            className="flex items-center space-x-2 px-3 py-2 bg-zinc-900 hover:bg-zinc-800 text-sky-400 border border-sky-500/30 hover:border-sky-500 font-mono text-xs rounded transition-all shadow-md"
+            className="flex items-center gap-2 px-3.5 py-2.5 bg-[#323232] hover:bg-[#444444] text-[#DEDEDE] border border-white/[0.08] text-xs font-semibold rounded-xl transition-all duration-200 cursor-pointer"
           >
-            <Activity className="w-3.5 h-3.5 text-sky-400" />
+            <Activity className="w-4 h-4 text-[#DEDEDE]" strokeWidth={1.75} />
             <span>Cloud Diagnostics</span>
           </button>
 
           <button
+            type="button"
             onClick={handleRefreshFromCloud}
             disabled={isRefreshingCloud}
             title="Sync all presets directly from Cloudflare D1"
-            className="flex items-center space-x-2 px-3.5 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700 font-mono text-xs rounded transition-all shadow-md disabled:opacity-50"
+            className="flex items-center gap-2 px-3.5 py-2.5 bg-[#323232] hover:bg-[#444444] text-[#DEDEDE] border border-white/[0.08] text-xs font-semibold rounded-xl transition-all duration-200 cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-red-400 ${isRefreshingCloud ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 text-[#BDBDBD] ${isRefreshingCloud ? 'animate-spin text-[#F25623]' : ''}`} strokeWidth={1.75} />
             <span>{isRefreshingCloud ? 'Syncing...' : 'Sync Cloud D1'}</span>
           </button>
 
           <button
+            type="button"
             onClick={handleCreateNew}
-            className="flex items-center space-x-2 px-4 py-2 bg-red-600 hover:bg-red-500 text-white font-bold uppercase tracking-wider text-xs rounded shadow-lg shadow-red-900/20 transition-all"
+            title="Create a new club font & design preset"
+            className="flex items-center gap-2 px-4 py-2.5 bg-[#F25623] hover:bg-[#E04A19] text-white font-semibold text-xs rounded-xl shadow-md transition-all duration-200 cursor-pointer active:scale-[0.98]"
           >
-            <Plus className="w-4 h-4" />
-            <span>+ Add New Design Code</span>
+            <Plus className="w-4 h-4" strokeWidth={1.75} />
+            <span>Add New Design Code</span>
           </button>
         </div>
       </div>
 
       {/* Cloudflare Persistent Warning / Repair Banner if Cloud Sync encountered an issue */}
       {cloudWarning && (
-        <div className="mb-6 p-4 rounded-xl border bg-amber-950/40 border-amber-500/40 text-amber-200 text-xs font-mono flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
-          <div className="flex items-start space-x-3">
-            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+        <div className="mb-6 p-4 rounded-2xl border bg-[#E2B93B]/10 border-[#E2B93B]/30 text-[#E8C468] text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-[#E8C468] shrink-0 mt-0.5" strokeWidth={1.75} />
             <div>
-              <p className="font-bold text-amber-300">Cloudflare D1 Synchronization Notice</p>
-              <p className="text-zinc-300 mt-0.5 text-[11px] leading-relaxed">{cloudWarning}</p>
+              <p className="font-semibold text-[#F0D488]">Cloudflare D1 Synchronization Notice</p>
+              <p className="text-[#DEDEDE]/80 mt-0.5 text-[11px] leading-relaxed font-mono">{cloudWarning}</p>
             </div>
           </div>
-          <div className="flex items-center space-x-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
+              type="button"
               onClick={handleRunMigration}
               disabled={isMigrating}
-              className="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 text-black font-bold uppercase tracking-wider text-[10px] rounded transition-all flex items-center space-x-1.5 disabled:opacity-50"
+              title="Run automatic schema repair on Cloudflare D1"
+              className="px-3.5 py-2 bg-[#E2B93B] hover:bg-[#EAC554] text-[#171717] font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
-              <Wrench className={`w-3 h-3 ${isMigrating ? 'animate-spin' : ''}`} />
+              <Wrench className={`w-3.5 h-3.5 ${isMigrating ? 'animate-spin' : ''}`} strokeWidth={1.75} />
               <span>{isMigrating ? 'Migrating D1...' : 'Auto-Repair D1 Schema'}</span>
             </button>
             <button
+              type="button"
               onClick={() => setCloudWarning(null)}
-              className="p-1 text-zinc-400 hover:text-white rounded"
+              className="p-1.5 text-[#BDBDBD] hover:text-white rounded-xl hover:bg-white/[0.08] cursor-pointer"
               title="Dismiss warning"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
         </div>
       )}
 
       {/* Cloud Connectivity Status Bar */}
-      <div className="mb-6 p-3 rounded-lg border bg-zinc-950/80 border-zinc-800 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
-        <div className="flex items-center space-x-2.5">
-          <span className={`w-2.5 h-2.5 rounded-full ${cloudStatus.connected ? 'bg-emerald-500 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]' : 'bg-amber-500'}`} />
-          <span className="text-zinc-300">
-            D1 Database: <strong className="text-white">{cloudStatus.database}</strong>
+      <div className="mb-6 px-4 py-3 rounded-2xl border border-white/[0.06] bg-[#222222] flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
+        <div className="flex items-center gap-2.5">
+          <span className={`w-2.5 h-2.5 rounded-full ${cloudStatus.connected ? 'bg-[#7CD4A0]' : 'bg-[#E8C468]'}`} />
+          <span className="text-[#A8A8A8]">
+            D1 Database: <strong className="text-[#DEDEDE]">{cloudStatus.database}</strong>
           </span>
-          <span className="text-zinc-600">|</span>
-          <span className="text-zinc-300">
-            R2 Bucket: <strong className="text-white">{cloudStatus.storage}</strong>
+          <span className="text-[#555555]">|</span>
+          <span className="text-[#A8A8A8]">
+            R2 Bucket: <strong className="text-[#DEDEDE]">{cloudStatus.storage}</strong>
           </span>
         </div>
 
-        <div className="flex items-center space-x-2 text-[11px] text-zinc-400">
+        <div className="flex items-center gap-2.5 text-[11px] text-[#9E9E9E]">
           <button
+            type="button"
             onClick={handleOpenDiagnostics}
-            className="text-sky-400 hover:underline flex items-center space-x-1 font-semibold"
+            title="Inspect Cloudflare D1 & R2 health diagnostics"
+            className="text-[#DEDEDE] hover:text-white hover:underline flex items-center gap-1 font-semibold cursor-pointer"
           >
-            <Activity className="w-3 h-3" />
+            <Activity className="w-3.5 h-3.5 text-[#F25623]" strokeWidth={1.75} />
             <span>Inspect Health</span>
           </button>
-          <span className="text-zinc-600">•</span>
+          <span className="text-[#555555]">•</span>
           <span>{presets.length} Presets Available</span>
-          <span className="text-zinc-600">•</span>
-          <span className="text-emerald-400 font-semibold">Multi-Device Cloud Ready</span>
+          <span className="text-[#555555]">•</span>
+          <span className="text-[#7CD4A0] font-semibold">Multi-Device Cloud Ready</span>
         </div>
       </div>
 
       {/* Status Feedback Notification */}
       {statusMessage && (
-        <div className="mb-6 p-3 bg-red-950/60 border border-red-500/40 rounded-lg flex items-center space-x-3 text-red-300 text-xs font-mono shadow-lg transition-all">
-          <CheckCircle2 className="w-4 h-4 text-red-400 shrink-0" />
+        <div className="mb-6 p-3.5 bg-[#6FCF97]/12 border border-[#6FCF97]/30 rounded-2xl flex items-center gap-3 text-[#98E2B7] text-xs font-mono transition-all">
+          <CheckCircle2 className="w-4 h-4 text-[#7CD4A0] shrink-0" strokeWidth={1.75} />
           <span>{statusMessage}</span>
         </div>
       )}
 
-
       {/* Filter and Search Bar */}
-      <div className="bg-zinc-900/50 p-4 rounded-xl border border-zinc-800 mb-8 flex flex-col md:flex-row gap-4 justify-between items-center">
-        <div className="relative w-full md:w-96">
-          <Search className="w-4 h-4 absolute left-3.5 top-3 text-zinc-500" />
+      <div className="bento-card p-4 mb-8 flex flex-col lg:flex-row gap-3.5 justify-between items-stretch lg:items-center">
+        <div className="relative w-full lg:w-72 xl:w-80 shrink-0">
+          <Search className="w-4 h-4 absolute left-3.5 top-2.5 text-[#8E8E8E]" strokeWidth={1.75} />
           <input
             type="text"
             placeholder="Search Design Code, Team, or Season..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-zinc-950 text-white pl-10 pr-4 py-2 rounded-lg border border-zinc-800 focus:border-red-500 focus:outline-none text-xs font-mono placeholder:text-zinc-600"
+            className="w-full bg-[#171717] text-[#DEDEDE] pl-10 pr-4 py-2 rounded-xl border border-white/[0.07] focus:border-[#F25623]/70 focus:outline-none text-xs font-mono placeholder:text-[#666666]"
           />
         </div>
 
-        <div className="flex items-center space-x-2 overflow-x-auto w-full md:w-auto pb-1 md:pb-0">
-          <span className="text-[10px] text-zinc-500 font-mono uppercase whitespace-nowrap">League:</span>
+        <div className="flex items-center flex-wrap gap-1.5 w-full lg:w-auto">
+          <span className="text-[11px] text-[#9E9E9E] font-medium whitespace-nowrap mr-1">League:</span>
           {leagues.map((lg) => (
             <button
+              type="button"
               key={lg}
               onClick={() => setSelectedLeague(lg)}
-              className={`px-3 py-1 rounded text-xs font-bold uppercase tracking-wider whitespace-nowrap transition-all ${
+              title={`Filter presets by ${lg}`}
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold whitespace-nowrap transition-all duration-200 cursor-pointer ${
                 selectedLeague === lg
-                  ? 'bg-red-600/20 text-red-400 border border-red-500/30'
-                  : 'bg-zinc-950 text-zinc-400 border border-zinc-800 hover:text-white'
+                  ? 'bg-[#F25623] text-white shadow-sm'
+                  : 'bg-[#1D1D1D] text-[#A8A8A8] border border-white/[0.06] hover:text-[#DEDEDE] hover:bg-[#353535]'
               }`}
             >
               {lg}
@@ -889,37 +901,37 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
         {filteredPresets.map((preset) => (
           <div
             key={preset.id}
-            className="bg-zinc-900/60 rounded-xl border border-zinc-800 p-5 hover:border-zinc-700 transition-all flex flex-col justify-between group shadow-lg"
+            className="bento-card p-5 hover:bg-[#313131] transition-all duration-200 flex flex-col justify-between group"
           >
             <div>
               {/* Top Code Badge & League */}
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center space-x-1.5">
-                  <span className="font-mono font-bold text-xs px-2.5 py-1 bg-red-600/10 text-red-400 border border-red-500/30 rounded">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center flex-wrap gap-1.5">
+                  <span className="font-mono font-bold text-xs px-2.5 py-1 bg-[#1B1B1B] text-[#DEDEDE] border border-white/[0.08] rounded-xl">
                     {preset.code}
                   </span>
                   {(preset.curvedTextArch || preset.enableArcPath || preset.textEffect === 'arc') && (
-                    <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded">
-                      ⚡ Arc {preset.arcCurvature || preset.arcAmount || 24}°
+                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 bg-[#E2B93B]/12 text-[#E8C468] border border-[#E2B93B]/25 rounded-lg">
+                      Arc {preset.arcCurvature || preset.arcAmount || 24}°
                     </span>
                   )}
                   {preset.hasSmallChestNumber && (
-                    <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 rounded flex items-center space-x-1">
-                      <Shirt className="w-2.5 h-2.5" />
+                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 bg-[#6FCF97]/12 text-[#7CD4A0] border border-[#6FCF97]/25 rounded-lg flex items-center gap-1">
+                      <Shirt className="w-3 h-3" strokeWidth={1.75} />
                       <span>Front #{preset.smallChestNumberHeightInches || 3.0}"</span>
                     </span>
                   )}
                 </div>
-                <span className="text-[10px] font-mono uppercase text-zinc-500 bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800">
+                <span className="text-[10px] font-mono uppercase text-[#9E9E9E] bg-[#1D1D1D] px-2.5 py-1 rounded-lg border border-white/[0.05] shrink-0">
                   {preset.league}
                 </span>
               </div>
 
-              <h3 className="font-bold text-white text-base tracking-wide uppercase mb-1">{preset.teamName}</h3>
-              <p className="text-xs text-zinc-400 font-mono mb-4">{preset.season} • {preset.fontFamily}</p>
+              <h3 className="font-bold text-[#DEDEDE] text-base tracking-tight mb-0.5">{preset.teamName}</h3>
+              <p className="text-xs text-[#9E9E9E] font-mono mb-4">{preset.season} • {preset.fontFamily}</p>
 
               {/* Live Preview Box */}
-              <div className="bg-zinc-950 p-4 rounded-lg border border-zinc-800 mb-4 flex flex-col items-center justify-center min-h-[110px] relative overflow-hidden">
+              <div className="bento-well p-4 mb-4 flex flex-col items-center justify-center min-h-[112px] relative overflow-hidden">
                 {(preset.curvedTextArch || preset.enableArcPath || preset.textEffect === 'arc') ? (
                   <svg className="w-full h-12 overflow-visible" viewBox="0 0 200 45">
                     <defs>
@@ -990,13 +1002,13 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                       </div>
                     )}
                     {preset.hasSmallChestNumber && (
-                      <span className="text-[8px] font-mono text-zinc-500 uppercase mt-0.5">Back ({(preset.defaultNumberHeightInches || 9.5).toFixed(1)}″)</span>
+                      <span className="text-[8px] font-mono text-[#8E8E8E] uppercase mt-0.5">Back ({(preset.defaultNumberHeightInches || 9.5).toFixed(1)}″)</span>
                     )}
                   </div>
 
                   {/* Secondary Small Chest Number (World Cup style front) */}
                   {preset.hasSmallChestNumber && (
-                    <div className="flex flex-col items-center pl-3 border-l border-zinc-800">
+                    <div className="flex flex-col items-center pl-3 border-l border-white/[0.08]">
                       {preset.numberAssets && (preset.numberAssets['7'] || Object.values(preset.numberAssets)[0]) ? (
                         <div className="h-6 flex items-center justify-center">
                           <img
@@ -1019,20 +1031,20 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                           7
                         </div>
                       )}
-                      <span className="text-[8px] font-mono text-emerald-400 font-bold uppercase mt-0.5">Chest ({(preset.smallChestNumberHeightInches || 3.0).toFixed(1)}″)</span>
+                      <span className="text-[8px] font-mono text-[#7CD4A0] font-bold uppercase mt-0.5">Chest ({(preset.smallChestNumberHeightInches || 3.0).toFixed(1)}″)</span>
                     </div>
                   )}
                 </div>
               </div>
 
               {/* Specs Summary */}
-              <div className="grid grid-cols-2 gap-2 text-[11px] font-mono text-zinc-400 border-t border-zinc-800/80 pt-3 mb-4">
-                <div className="flex items-center space-x-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: preset.textColor }} />
+              <div className="grid grid-cols-2 gap-2 text-[11px] font-mono text-[#9E9E9E] border-t border-white/[0.06] pt-3 mb-4">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full border border-white/20" style={{ backgroundColor: preset.textColor }} />
                   <span>Text: {preset.textColor}</span>
                 </div>
-                <div className="flex items-center space-x-1.5">
-                  <FileImage className="w-3.5 h-3.5 text-red-400" />
+                <div className="flex items-center gap-1.5">
+                  <FileImage className="w-3.5 h-3.5 text-[#F25623]" strokeWidth={1.75} />
                   <span>
                     {preset.numberAssets && Object.keys(preset.numberAssets).length > 0
                       ? `${Object.keys(preset.numberAssets).length} PNG Assets`
@@ -1043,8 +1055,9 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
             </div>
 
             {/* Actions Bar */}
-            <div className="flex items-center justify-between pt-3 border-t border-zinc-800">
+            <div className="flex items-center justify-between pt-3 border-t border-white/[0.06]">
               <button
+                type="button"
                 onClick={() => {
                   setEditingPreset({
                     ...preset,
@@ -1056,26 +1069,29 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                   });
                   setIsCreating(false);
                 }}
-                className="flex items-center space-x-1.5 text-xs font-bold uppercase tracking-wider text-red-400 hover:text-red-300"
+                title={`Edit specifications and assets for ${preset.code}`}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#383838] hover:bg-[#4D4D4D] text-xs font-semibold text-[#DEDEDE] transition-colors cursor-pointer"
               >
-                <Edit2 className="w-3.5 h-3.5" />
+                <Edit2 className="w-3.5 h-3.5 text-[#F25623]" strokeWidth={1.75} />
                 <span>Edit Specs</span>
               </button>
 
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center gap-1.5">
                 <button
+                  type="button"
                   onClick={() => handleDuplicate(preset)}
-                  className="p-1.5 text-zinc-400 hover:text-white rounded hover:bg-zinc-800"
+                  className="p-2 text-[#9E9E9E] hover:text-[#DEDEDE] rounded-xl hover:bg-[#3A3A3A] transition-colors cursor-pointer"
                   title="Duplicate Preset"
                 >
-                  <Copy className="w-3.5 h-3.5" />
+                  <Copy className="w-3.5 h-3.5" strokeWidth={1.75} />
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleDelete(preset.id, preset.code)}
-                  className="p-1.5 text-zinc-500 hover:text-red-400 rounded hover:bg-zinc-800"
+                  className="p-2 text-[#9E9E9E] hover:text-[#EB5757] rounded-xl hover:bg-[#EB5757]/12 transition-colors cursor-pointer"
                   title="Delete Preset"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                 </button>
               </div>
             </div>
@@ -1085,22 +1101,23 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
 
       {/* Empty State */}
       {filteredPresets.length === 0 && (
-        <div className="text-center py-16 bg-zinc-900/30 rounded-xl border border-zinc-800 p-8 flex flex-col items-center justify-center">
-          <Palette className="w-12 h-12 text-zinc-600 mb-3" />
-          <h3 className="text-base font-bold text-zinc-300 uppercase tracking-wider mb-1">
+        <div className="bento-card text-center py-16 p-8 flex flex-col items-center justify-center">
+          <Palette className="w-12 h-12 text-[#666666] mb-3" strokeWidth={1.75} />
+          <h3 className="text-base font-bold text-[#DEDEDE] mb-1">
             {searchTerm || selectedLeague !== 'All' ? 'No Matching Presets Found' : 'No Design Presets Available'}
           </h3>
-          <p className="text-xs text-zinc-500 font-mono max-w-md mb-6">
+          <p className="text-xs text-[#8E8E8E] font-mono max-w-md mb-6">
             {searchTerm || selectedLeague !== 'All'
               ? 'Try adjusting your search terms or league filter.'
               : 'Add your custom jersey fonts, colors, and digit PNG assets by clicking the button below.'}
           </p>
           <button
+            type="button"
             onClick={handleCreateNew}
-            className="flex items-center space-x-2 px-5 py-2.5 bg-red-600 hover:bg-red-500 text-white font-bold uppercase tracking-wider text-xs rounded-lg shadow-lg shadow-red-900/30 transition-all"
+            className="flex items-center gap-2 px-5 py-2.5 bg-[#F25623] hover:bg-[#E04A19] text-white font-semibold text-xs rounded-xl shadow-md transition-all cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>+ Add Your First Design Code</span>
+            <Plus className="w-4 h-4" strokeWidth={1.75} />
+            <span>Add Your First Design Code</span>
           </button>
         </div>
       )}
@@ -1108,26 +1125,27 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
       {/* Edit / Create Preset Modal */}
       {editingPreset && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-hidden"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-hidden"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-zinc-900 border border-zinc-800 rounded-xl max-w-2xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-zinc-800 bg-zinc-900 shrink-0">
-              <h2 className="text-sm sm:text-base font-bold text-white uppercase tracking-wider flex items-center space-x-2 min-w-0 pr-3">
-                <Palette className="w-5 h-5 text-red-500 shrink-0" />
+          <div className="bento-shell max-w-2xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-white/[0.06] bg-[#242424] shrink-0">
+              <h2 className="text-sm sm:text-base font-bold text-[#DEDEDE] flex items-center gap-2.5 min-w-0 pr-3">
+                <Palette className="w-5 h-5 text-[#F25623] shrink-0" strokeWidth={1.75} />
                 <span className="truncate">{isCreating ? 'Create New Design Preset' : `Edit Preset: ${editingPreset.code}`}</span>
               </h2>
               <button
                 type="button"
                 aria-label="Close modal"
+                title="Close modal"
                 onClick={() => {
                   setEditingPreset(null);
                   setIsCreating(false);
                 }}
-                className="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-zinc-800 transition-colors shrink-0"
+                className="p-2 text-[#9E9E9E] hover:text-white rounded-xl hover:bg-[#3A3A3A] transition-colors shrink-0 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5" strokeWidth={1.75} />
               </button>
             </div>
 
@@ -1136,7 +1154,7 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
               {/* Top Form Fields */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-[#BDBDBD] mb-1.5">
                     Design Code (Matching Key)
                   </label>
                   <input
@@ -1144,13 +1162,13 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                     required
                     value={editingPreset.code}
                     onChange={(e) => setEditingPreset({ ...editingPreset, code: e.target.value.toUpperCase() })}
-                    className="w-full bg-zinc-950 text-white px-3 py-2 rounded border border-zinc-800 focus:border-red-500 text-xs font-mono"
+                    className="w-full bg-[#171717] text-[#DEDEDE] px-3 py-2 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none text-xs font-mono"
                     placeholder="e.g. SJ-Y5EMT or BARCELONA 2016-17"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-[#BDBDBD] mb-1.5">
                     Team Name
                   </label>
                   <input
@@ -1158,19 +1176,19 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                     required
                     value={editingPreset.teamName}
                     onChange={(e) => setEditingPreset({ ...editingPreset, teamName: e.target.value })}
-                    className="w-full bg-zinc-950 text-white px-3 py-2 rounded border border-zinc-800 focus:border-red-500 text-xs font-mono"
+                    className="w-full bg-[#171717] text-[#DEDEDE] px-3 py-2 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none text-xs font-mono"
                     placeholder="e.g. AC Milan"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-[#BDBDBD] mb-1.5">
                     League / Category
                   </label>
                   <select
                     value={editingPreset.league}
                     onChange={(e) => setEditingPreset({ ...editingPreset, league: e.target.value })}
-                    className="w-full bg-zinc-950 text-white px-3 py-2 rounded border border-zinc-800 focus:border-red-500 text-xs font-mono"
+                    className="w-full bg-[#171717] text-[#DEDEDE] px-3 py-2 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none text-xs font-mono"
                   >
                     {leagues.filter((l) => l !== 'All').map((lg) => (
                       <option key={lg} value={lg}>
@@ -1181,89 +1199,89 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-[#BDBDBD] mb-1.5">
                     Season / Era
                   </label>
                   <input
                     type="text"
                     value={editingPreset.season}
                     onChange={(e) => setEditingPreset({ ...editingPreset, season: e.target.value })}
-                    className="w-full bg-zinc-950 text-white px-3 py-2 rounded border border-zinc-800 focus:border-red-500 text-xs font-mono"
+                    className="w-full bg-[#171717] text-[#DEDEDE] px-3 py-2 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none text-xs font-mono"
                     placeholder="e.g. 2024-25 or Classic"
                   />
                 </div>
               </div>
 
               {/* Font Selector & Custom Font Upload */}
-              <div className="bg-zinc-950 p-4 rounded-lg border border-zinc-800">
-                <h3 className="text-[10px] font-bold text-red-400 uppercase tracking-wider mb-3 flex items-center space-x-1.5">
-                  <Type className="w-4 h-4" />
-                  <span>Font Specification & Cloudflare R2 Upload</span>
+              <div className="bento-well p-4">
+                <h3 className="text-xs font-semibold text-[#DEDEDE] mb-3 flex items-center gap-2">
+                  <Type className="w-4 h-4 text-[#F25623]" strokeWidth={1.75} />
+                  <span>Font Specification &amp; Cloudflare R2 Upload</span>
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                    <label className="block text-[11px] font-medium text-[#9E9E9E] mb-1">
                       Font Family
                     </label>
                     <input
                       type="text"
                       value={editingPreset.fontFamily}
                       onChange={(e) => setEditingPreset({ ...editingPreset, fontFamily: e.target.value })}
-                      className="w-full bg-zinc-900 text-white px-3 py-2 rounded border border-zinc-800 focus:border-red-500 text-xs font-mono"
+                      className="w-full bg-[#242424] text-[#DEDEDE] px-3 py-2 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none text-xs font-mono"
                       placeholder="e.g. Oswald, Bebas Neue, Impact"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                    <label className="block text-[11px] font-medium text-[#9E9E9E] mb-1">
                       Upload Custom Font (.ttf / .woff / .otf) to Cloudflare R2
                     </label>
                     <input
                       type="file"
                       accept=".ttf,.woff,.woff2,.otf"
                       onChange={handleCustomFontUpload}
-                      className="text-xs text-zinc-400 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-[10px] file:font-bold file:uppercase file:bg-red-600/10 file:text-red-400 hover:file:bg-red-600/20"
+                      className="text-xs text-[#9E9E9E] file:mr-2.5 file:py-1.5 file:px-3 file:rounded-xl file:border file:border-white/[0.08] file:text-xs file:font-semibold file:bg-[#353535] file:text-[#DEDEDE] hover:file:bg-[#4D4D4D] file:cursor-pointer"
                     />
                   </div>
                 </div>
                 {uploadFontStatus && (
-                  <p className="text-[10px] font-mono text-emerald-400 mt-2 flex items-center space-x-1">
-                    <Cloud className="w-3.5 h-3.5" />
+                  <p className="text-[11px] font-mono text-[#7CD4A0] mt-2.5 flex items-center gap-1.5">
+                    <Cloud className="w-3.5 h-3.5" strokeWidth={1.75} />
                     <span>{uploadFontStatus}</span>
                   </p>
                 )}
               </div>
 
               {/* Specialized Text Shaping & Curved Text Arch Configuration */}
-              <div className={`p-4 rounded-xl border transition-all ${
+              <div className={`p-4 rounded-2xl border transition-all ${
                 editingPreset.curvedTextArch || editingPreset.enableArcPath || editingPreset.textEffect === 'arc'
-                  ? 'bg-gradient-to-r from-red-950/40 via-zinc-900 to-amber-950/30 border-red-500/50 shadow-lg'
-                  : 'bg-zinc-950 border-zinc-800'
+                  ? 'bg-[#2C2420] border-[#F25623]/40'
+                  : 'bento-well'
               }`}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1">
-                    <div className="flex items-center space-x-2">
-                      <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center space-x-1.5">
-                        <Sparkles className="w-4 h-4 text-red-400" />
+                    <div className="flex items-center flex-wrap gap-2">
+                      <span className="text-xs font-semibold text-[#DEDEDE] flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 text-[#F25623]" strokeWidth={1.75} />
                         <span>Curved Text Arch / Enable Arc Path</span>
                       </span>
-                      <span className={`text-[9px] font-mono px-2 py-0.5 rounded-full font-bold uppercase ${
+                      <span className={`text-[10px] font-mono px-2.5 py-0.5 rounded-lg font-semibold ${
                         editingPreset.curvedTextArch || editingPreset.enableArcPath || editingPreset.textEffect === 'arc'
-                          ? 'bg-red-500/20 text-red-300 border border-red-500/40'
-                          : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
+                          ? 'bg-[#F25623]/20 text-[#FF8C66] border border-[#F25623]/40'
+                          : 'bg-[#2A2A2A] text-[#9E9E9E] border border-white/[0.06]'
                       }`}>
                         {editingPreset.curvedTextArch || editingPreset.enableArcPath || editingPreset.textEffect === 'arc'
-                          ? '⚡ Curved Arc (ON)'
+                          ? 'Curved Arc (ON)'
                           : 'OFF (Straight Text)'}
                       </span>
                     </div>
-                    <p className="text-[11px] text-zinc-400 font-mono">
+                    <p className="text-[11px] text-[#9E9E9E] font-mono">
                       When enabled, name text automatically follows a smooth, proportional, and balanced upward arc curve (matching classic sports jersey arched text).
                     </p>
                   </div>
 
                   {/* Toggle Switch */}
-                  <label className="relative inline-flex items-center cursor-pointer select-none shrink-0">
+                  <label className="relative inline-flex items-center cursor-pointer select-none shrink-0" title="Toggle Curved Text Arch">
                     <input
                       type="checkbox"
                       checked={Boolean(editingPreset.curvedTextArch || editingPreset.enableArcPath || editingPreset.textEffect === 'arc')}
@@ -1280,8 +1298,8 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                       }}
                       className="sr-only peer"
                     />
-                    <div className="w-12 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-zinc-400 peer-checked:after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-600"></div>
-                    <span className="ml-2.5 text-xs font-mono font-bold text-zinc-300">
+                    <div className="w-12 h-6 bg-[#353535] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[#DEDEDE] peer-checked:after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#F25623]"></div>
+                    <span className="ml-2.5 text-xs font-mono font-bold text-[#DEDEDE]">
                       {Boolean(editingPreset.curvedTextArch || editingPreset.enableArcPath || editingPreset.textEffect === 'arc') ? 'ON' : 'OFF'}
                     </span>
                   </label>
@@ -1289,14 +1307,14 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
 
                 {/* Expanded Controls when Arc Path is Enabled */}
                 {(editingPreset.curvedTextArch || editingPreset.enableArcPath || editingPreset.textEffect === 'arc') && (
-                  <div className="mt-4 pt-4 border-t border-zinc-800/80 space-y-4">
+                  <div className="mt-4 pt-4 border-t border-white/[0.08] space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
                       <div className="space-y-2">
                         <div className="flex items-center justify-between text-xs font-mono">
-                          <span className="text-zinc-300 font-bold uppercase text-[11px]">
+                          <span className="text-[#DEDEDE] font-semibold text-[11px]">
                             Arc Curvature Angle:
                           </span>
-                          <span className="text-red-400 font-black px-2 py-0.5 bg-zinc-950 rounded border border-zinc-800">
+                          <span className="text-[#FF8C66] font-bold px-2.5 py-0.5 bg-[#171717] rounded-lg border border-white/[0.08]">
                             {editingPreset.arcCurvature || editingPreset.arcAmount || 24}°
                           </span>
                         </div>
@@ -1314,9 +1332,9 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                               arcAmount: val,
                             });
                           }}
-                          className="w-full accent-red-500 cursor-pointer"
+                          className="w-full accent-[#F25623] cursor-pointer"
                         />
-                        <div className="flex items-center justify-between gap-1 pt-1">
+                        <div className="flex items-center justify-between gap-1.5 pt-1">
                           {[
                             { label: 'Subtle', deg: 15 },
                             { label: 'Classic Jersey', deg: 24 },
@@ -1334,10 +1352,10 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                                     arcAmount: presetArch.deg,
                                   })
                                 }
-                                className={`flex-1 py-1 px-2 text-[10px] font-mono font-bold uppercase rounded border transition-all ${
+                                className={`flex-1 py-1.5 px-2 text-[10px] font-mono font-semibold rounded-xl border transition-all cursor-pointer ${
                                   currentVal === presetArch.deg
-                                    ? 'bg-red-600 text-white border-red-500 shadow'
-                                    : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                                    ? 'bg-[#F25623] text-white border-[#F25623]'
+                                    : 'bg-[#1D1D1D] text-[#A8A8A8] border-white/[0.06] hover:text-[#DEDEDE]'
                                 }`}
                               >
                                 {presetArch.label} ({presetArch.deg}°)
@@ -1348,8 +1366,8 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                       </div>
 
                       {/* Live Curved Arc Visual Preview */}
-                      <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 flex flex-col items-center justify-center relative overflow-hidden h-24">
-                        <div className="absolute top-1 left-2 text-[9px] font-mono text-zinc-500 uppercase">
+                      <div className="bg-[#171717] p-3 rounded-xl border border-white/[0.06] flex flex-col items-center justify-center relative overflow-hidden h-24">
+                        <div className="absolute top-1.5 left-2.5 text-[9px] font-mono text-[#8E8E8E] uppercase">
                           Live Curve Preview (Balanced Arch)
                         </div>
                         <svg className="w-full h-16 overflow-visible" viewBox="0 0 300 60">
@@ -1388,46 +1406,46 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
 
               {/* Small / Chest Numbers (Front of Jersey) Customization */}
               <div
-                className={`p-4 rounded-xl border transition-all duration-300 space-y-4 ${
+                className={`p-4 rounded-2xl border transition-all duration-300 space-y-4 ${
                   editingPreset.hasSmallChestNumber
-                    ? 'bg-gradient-to-r from-emerald-950/30 via-zinc-900 to-zinc-900 border-emerald-500/50 shadow-lg shadow-emerald-950/20'
-                    : 'bg-zinc-900/60 border-zinc-800 hover:border-zinc-700'
+                    ? 'bg-[#6FCF97]/[0.08] border-[#6FCF97]/35'
+                    : 'bento-well'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
+                  <div className="flex items-center gap-3">
                     <div
-                      className={`p-2 rounded-lg border transition-colors ${
+                      className={`p-2 rounded-xl border transition-colors ${
                         editingPreset.hasSmallChestNumber
-                          ? 'bg-emerald-600/20 border-emerald-500/40 text-emerald-400'
-                          : 'bg-zinc-800 border-zinc-700 text-zinc-400'
+                          ? 'bg-[#6FCF97]/15 border-[#6FCF97]/35 text-[#7CD4A0]'
+                          : 'bg-[#2A2A2A] border-white/[0.06] text-[#9E9E9E]'
                       }`}
                     >
-                      <Shirt className="w-5 h-5" />
+                      <Shirt className="w-5 h-5" strokeWidth={1.75} />
                     </div>
                     <div>
-                      <div className="flex items-center space-x-2">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-white">
+                      <div className="flex items-center flex-wrap gap-2">
+                        <h4 className="text-xs font-semibold text-[#DEDEDE]">
                           Small / Chest Numbers (Front of Jersey)
                         </h4>
                         <span
-                          className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded border transition-colors ${
+                          className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-lg border transition-colors ${
                             editingPreset.hasSmallChestNumber
-                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                              : 'bg-zinc-800 text-zinc-500 border-zinc-700'
+                              ? 'bg-[#6FCF97]/15 text-[#98E2B7] border-[#6FCF97]/35'
+                              : 'bg-[#2A2A2A] text-[#8E8E8E] border-white/[0.06]'
                           }`}
                         >
-                          {editingPreset.hasSmallChestNumber ? '⚡ CHEST NUMBER ON' : 'OFF (BACK NUMBER ONLY)'}
+                          {editingPreset.hasSmallChestNumber ? 'CHEST NUMBER ON' : 'OFF (BACK NUMBER ONLY)'}
                         </span>
                       </div>
-                      <p className="text-[11px] text-zinc-400 font-mono mt-0.5">
+                      <p className="text-[11px] text-[#9E9E9E] font-mono mt-0.5">
                         Automatically copies the main jersey number and creates a secondary, smaller chest/front number (similar to World Cup jerseys, while large number stays on back).
                       </p>
                     </div>
                   </div>
 
                   {/* Toggle Switch */}
-                  <label className="relative inline-flex items-center cursor-pointer select-none shrink-0 ml-4">
+                  <label className="relative inline-flex items-center cursor-pointer select-none shrink-0 ml-4" title="Toggle Front Chest Number">
                     <input
                       type="checkbox"
                       checked={Boolean(editingPreset.hasSmallChestNumber)}
@@ -1443,8 +1461,8 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                       }}
                       className="sr-only peer"
                     />
-                    <div className="w-12 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
-                    <span className="ml-2 text-xs font-mono font-bold text-zinc-300 min-w-[32px]">
+                    <div className="w-12 h-6 bg-[#353535] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[#DEDEDE] peer-checked:after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#5FB884]"></div>
+                    <span className="ml-2 text-xs font-mono font-bold text-[#DEDEDE] min-w-[32px]">
                       {editingPreset.hasSmallChestNumber ? 'ON' : 'OFF'}
                     </span>
                   </label>
@@ -1452,20 +1470,20 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
 
                 {/* Secondary input and controls revealed when Toggle is ON */}
                 {editingPreset.hasSmallChestNumber && (
-                  <div className="pt-3 border-t border-zinc-800/80 space-y-4">
+                  <div className="pt-3 border-t border-white/[0.08] space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {/* Height in Inches Input & Quick Presets */}
                       <div className="space-y-2">
                         <div className="flex items-center justify-between">
-                          <label className="block text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                          <label className="block text-[11px] font-semibold text-[#7CD4A0]">
                             Front Chest Number Height (Inches)
                           </label>
-                          <span className="text-[11px] font-mono font-bold text-white bg-emerald-950/60 border border-emerald-500/40 px-2 py-0.5 rounded">
+                          <span className="text-[11px] font-mono font-bold text-[#DEDEDE] bg-[#171717] border border-[#6FCF97]/30 px-2 py-0.5 rounded-lg">
                             {(editingPreset.smallChestNumberHeightInches || 3.0).toFixed(1)}″
                           </span>
                         </div>
 
-                        <div className="flex items-center space-x-2">
+                        <div className="flex items-center gap-2">
                           <input
                             type="number"
                             step="0.1"
@@ -1479,14 +1497,14 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                                 smallChestNumberHeightInches: val,
                               });
                             }}
-                            className="w-full bg-zinc-950 text-white px-3 py-2 rounded border border-emerald-500/40 focus:border-emerald-400 text-xs font-mono font-bold"
+                            className="w-full bg-[#171717] text-[#DEDEDE] px-3 py-2 rounded-xl border border-[#6FCF97]/35 focus:border-[#7CD4A0] focus:outline-none text-xs font-mono font-bold"
                             placeholder="3.0"
                           />
-                          <span className="text-xs font-mono text-zinc-400">Inches</span>
+                          <span className="text-xs font-mono text-[#9E9E9E]">Inches</span>
                         </div>
 
                         {/* Quick Size Preset Buttons */}
-                        <div className="flex items-center justify-between gap-1 pt-1">
+                        <div className="flex items-center justify-between gap-1.5 pt-1">
                           {[
                             { label: '2.5″', size: 2.5 },
                             { label: '3.0″ (Standard)', size: 3.0 },
@@ -1505,10 +1523,10 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                                     smallChestNumberHeightInches: item.size,
                                   })
                                 }
-                                className={`flex-1 py-1 px-1.5 text-[10px] font-mono font-bold uppercase rounded border transition-all ${
+                                className={`flex-1 py-1.5 px-1.5 text-[10px] font-mono font-semibold rounded-xl border transition-all cursor-pointer ${
                                   isSelected
-                                    ? 'bg-emerald-600 text-white border-emerald-400 shadow'
-                                    : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
+                                    ? 'bg-[#6FCF97]/25 text-[#98E2B7] border-[#6FCF97]/50'
+                                    : 'bg-[#171717] text-[#9E9E9E] border-white/[0.06] hover:text-[#DEDEDE]'
                                 }`}
                               >
                                 {item.label}
@@ -1519,8 +1537,8 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                       </div>
 
                       {/* Live Scale Visual Comparison */}
-                      <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 flex flex-col items-center justify-center relative overflow-hidden min-h-[100px]">
-                        <div className="absolute top-1 left-2 text-[9px] font-mono text-zinc-500 uppercase">
+                      <div className="bg-[#171717] p-3 rounded-xl border border-white/[0.06] flex flex-col items-center justify-center relative overflow-hidden min-h-[100px]">
+                        <div className="absolute top-1.5 left-2.5 text-[9px] font-mono text-[#8E8E8E] uppercase">
                           Scale Comparison (Back vs Chest)
                         </div>
 
@@ -1547,13 +1565,13 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                                 7
                               </div>
                             )}
-                            <div className="text-[9px] font-mono text-zinc-400 mt-1">
-                              Back: <span className="text-white font-bold">{(editingPreset.defaultNumberHeightInches || 9.5).toFixed(1)}″</span>
+                            <div className="text-[9px] font-mono text-[#9E9E9E] mt-1">
+                              Back: <span className="text-[#DEDEDE] font-bold">{(editingPreset.defaultNumberHeightInches || 9.5).toFixed(1)}″</span>
                             </div>
                           </div>
 
                           {/* Front Chest Number Preview */}
-                          <div className="flex flex-col items-center pl-4 border-l border-zinc-800">
+                          <div className="flex flex-col items-center pl-4 border-l border-white/[0.08]">
                             {editingPreset.numberAssets && (editingPreset.numberAssets['7'] || Object.values(editingPreset.numberAssets)[0]) ? (
                               <img
                                 src={editingPreset.numberAssets['7'] || Object.values(editingPreset.numberAssets)[0]}
@@ -1577,7 +1595,7 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                                 7
                               </div>
                             )}
-                            <div className="text-[9px] font-mono text-emerald-400 mt-1 font-bold">
+                            <div className="text-[9px] font-mono text-[#7CD4A0] mt-1 font-bold">
                               Chest: <span>{(editingPreset.smallChestNumberHeightInches || 3.0).toFixed(1)}″</span>
                             </div>
                           </div>
@@ -1589,23 +1607,26 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
               </div>
 
               {/* Smart Bulk Folder & Multi-File Auto-Importer */}
-              <div className="bg-gradient-to-r from-red-950/40 via-zinc-900 to-zinc-900/40 p-4 rounded-xl border border-red-500/30 space-y-3 shadow-lg">
+              <div className="bento-well p-4 border-[#F25623]/25 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-xs font-bold text-red-300 uppercase tracking-wider flex items-center space-x-2">
-                      <FolderUp className="w-4 h-4 text-red-400" />
+                    <h3 className="text-xs font-semibold text-[#DEDEDE] flex items-center gap-2">
+                      <FolderUp className="w-4 h-4 text-[#F25623]" strokeWidth={1.75} />
                       <span>Bulk Folder / Multi-File Auto-Importer</span>
                     </h3>
-                    <p className="text-[11px] text-zinc-400 font-mono mt-0.5">
-                      Upload an entire folder or select multiple images for Numbers (0-9) and Letters (A-Z). Files like <span className="text-red-300 font-bold">0.png–9.png</span> auto-map to digits and <span className="text-red-300 font-bold">A.png–Z.png</span> auto-map to name letters!
+                    <p className="text-[11px] text-[#9E9E9E] font-mono mt-0.5">
+                      Upload an entire folder or select multiple images for Numbers (0-9) and Letters (A-Z). Files like <span className="text-[#FF8C66] font-bold">0.png–9.png</span> auto-map to digits and <span className="text-[#FF8C66] font-bold">A.png–Z.png</span> auto-map to name letters!
                     </p>
                   </div>
 
                   {/* Master upload action buttons */}
-                  <div className="flex items-center space-x-2 shrink-0">
-                    <label className="cursor-pointer px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold uppercase tracking-wider rounded shadow-md flex items-center space-x-1.5 transition-all">
-                      <Folder className="w-3.5 h-3.5" />
-                      <span>📁 Upload Folder</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <label
+                      title="Upload a folder containing 0-9 & A-Z PNG files"
+                      className="cursor-pointer px-3 py-2 bg-[#F25623] hover:bg-[#E04A19] text-white text-xs font-semibold rounded-xl shadow-sm flex items-center gap-1.5 transition-all"
+                    >
+                      <Folder className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      <span>Upload Folder</span>
                       <input
                         type="file"
                         {...({ webkitdirectory: '', directory: '', multiple: true } as any)}
@@ -1617,9 +1638,12 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                       />
                     </label>
 
-                    <label className="cursor-pointer px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-[10px] font-bold uppercase tracking-wider rounded shadow-md flex items-center space-x-1.5 transition-all">
-                      <Files className="w-3.5 h-3.5 text-red-400" />
-                      <span>🗂️ Select Files</span>
+                    <label
+                      title="Select multiple digit and letter image files"
+                      className="cursor-pointer px-3 py-2 bg-[#353535] hover:bg-[#4D4D4D] text-[#DEDEDE] border border-white/[0.08] text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-all"
+                    >
+                      <Files className="w-3.5 h-3.5 text-[#F25623]" strokeWidth={1.75} />
+                      <span>Select Files</span>
                       <input
                         type="file"
                         multiple
@@ -1636,22 +1660,22 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
 
                 {/* Real-time Progress Bar & Status */}
                 {bulkUploadProgress.isActive && (
-                  <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800 text-xs font-mono space-y-2">
+                  <div className="bg-[#171717] p-3 rounded-xl border border-white/[0.06] text-xs font-mono space-y-2">
                     <div className="flex items-center justify-between text-[11px]">
-                      <div className="flex items-center space-x-2">
+                      <div className="flex items-center gap-2">
                         {bulkUploadProgress.status === 'processing' && (
-                          <Loader2 className="w-3.5 h-3.5 text-red-400 animate-spin" />
+                          <Loader2 className="w-3.5 h-3.5 text-[#F25623] animate-spin" strokeWidth={1.75} />
                         )}
                         {bulkUploadProgress.status === 'done' && (
-                          <CheckCheck className="w-3.5 h-3.5 text-emerald-400" />
+                          <CheckCheck className="w-3.5 h-3.5 text-[#7CD4A0]" strokeWidth={1.75} />
                         )}
                         {bulkUploadProgress.status === 'error' && (
-                          <AlertCircle className="w-3.5 h-3.5 text-red-400" />
+                          <AlertCircle className="w-3.5 h-3.5 text-[#EB5757]" strokeWidth={1.75} />
                         )}
-                        <span className="text-zinc-200">{bulkUploadProgress.message}</span>
+                        <span className="text-[#DEDEDE]">{bulkUploadProgress.message}</span>
                       </div>
 
-                      <span className="text-zinc-400 font-bold">
+                      <span className="text-[#9E9E9E] font-bold">
                         {bulkUploadProgress.totalFiles > 0
                           ? `${Math.round((bulkUploadProgress.currentFileIndex / bulkUploadProgress.totalFiles) * 100)}%`
                           : ''}
@@ -1659,10 +1683,10 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                     </div>
 
                     {bulkUploadProgress.totalFiles > 0 && (
-                      <div className="w-full bg-zinc-800 rounded-full h-1.5 overflow-hidden">
+                      <div className="w-full bg-[#2A2A2A] rounded-full h-1.5 overflow-hidden">
                         <div
                           className={`h-full transition-all duration-200 ${
-                            bulkUploadProgress.status === 'done' ? 'bg-emerald-500' : 'bg-red-500'
+                            bulkUploadProgress.status === 'done' ? 'bg-[#6FCF97]' : 'bg-[#F25623]'
                           }`}
                           style={{
                             width: `${(bulkUploadProgress.currentFileIndex / bulkUploadProgress.totalFiles) * 100}%`,
@@ -1671,19 +1695,19 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-zinc-400 pt-1">
-                      <div className="flex items-center space-x-3">
-                        <span className="px-2 py-0.5 rounded bg-red-950 text-red-300 border border-red-800/50">
-                          🔢 Numbers Mapped: <strong>{bulkUploadProgress.matchedNumbers}</strong>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#9E9E9E] pt-1">
+                      <div className="flex items-center gap-2.5">
+                        <span className="px-2 py-0.5 rounded-lg bg-[#2A2A2A] text-[#DEDEDE] border border-white/[0.06]">
+                          Numbers Mapped: <strong>{bulkUploadProgress.matchedNumbers}</strong>
                         </span>
-                        <span className="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800/50">
-                          🔤 Letters Mapped: <strong>{bulkUploadProgress.matchedLetters}</strong>
+                        <span className="px-2 py-0.5 rounded-lg bg-[#2A2A2A] text-[#DEDEDE] border border-white/[0.06]">
+                          Letters Mapped: <strong>{bulkUploadProgress.matchedLetters}</strong>
                         </span>
                       </div>
 
                       {bulkUploadProgress.unmatchedFiles.length > 0 && (
-                        <span className="text-amber-400">
-                          ⚠️ {bulkUploadProgress.unmatchedFiles.length} file(s) skipped (not named 0-9 or A-Z)
+                        <span className="text-[#E8C468]">
+                          {bulkUploadProgress.unmatchedFiles.length} file(s) skipped (not named 0-9 or A-Z)
                         </span>
                       )}
                     </div>
@@ -1692,23 +1716,23 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
               </div>
 
               {/* Number PNG Asset Grid (0-9) */}
-              <div className="bg-zinc-950 p-4 rounded-lg border border-zinc-800 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+              <div className="bento-well p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/[0.06] pb-3">
                   <div>
-                    <h3 className="text-xs font-bold text-red-400 uppercase tracking-wider flex items-center space-x-2">
-                      <FileImage className="w-4 h-4" />
+                    <h3 className="text-xs font-semibold text-[#DEDEDE] flex items-center gap-2">
+                      <FileImage className="w-4 h-4 text-[#F25623]" strokeWidth={1.75} />
                       <span>Upload Number PNG Assets (0-9) to Cloudflare R2</span>
                     </h3>
-                    <p className="text-[10px] text-zinc-500 font-mono">
+                    <p className="text-[10px] text-[#8E8E8E] font-mono mt-0.5">
                       High-res transparent PNGs stored in Cloudflare R2 and served globally.
                     </p>
                   </div>
-                  <div className="flex items-center flex-wrap gap-2">
+                  <div className="flex items-center flex-wrap gap-1.5">
                     <label
-                      className="cursor-pointer px-2 py-1 bg-zinc-900 hover:bg-zinc-800 text-red-400 text-[10px] font-bold uppercase tracking-wider rounded border border-zinc-800 flex items-center space-x-1"
+                      className="cursor-pointer px-2.5 py-1 bg-[#2E2E2E] hover:bg-[#404040] text-[#DEDEDE] text-[10px] font-semibold rounded-xl border border-white/[0.06] flex items-center gap-1 transition-colors"
                       title="Upload a folder containing 0.png - 9.png"
                     >
-                      <Folder className="w-3 h-3" />
+                      <Folder className="w-3 h-3 text-[#F25623]" strokeWidth={1.75} />
                       <span>Folder (0-9)</span>
                       <input
                         type="file"
@@ -1721,10 +1745,10 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                       />
                     </label>
                     <label
-                      className="cursor-pointer px-2 py-1 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[10px] font-bold uppercase tracking-wider rounded border border-zinc-800 flex items-center space-x-1"
+                      className="cursor-pointer px-2.5 py-1 bg-[#2E2E2E] hover:bg-[#404040] text-[#DEDEDE] text-[10px] font-semibold rounded-xl border border-white/[0.06] flex items-center gap-1 transition-colors"
                       title="Select multiple digit files (0-9)"
                     >
-                      <Files className="w-3 h-3 text-red-400" />
+                      <Files className="w-3 h-3 text-[#F25623]" strokeWidth={1.75} />
                       <span>Files</span>
                       <input
                         type="file"
@@ -1740,17 +1764,18 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                     <button
                       type="button"
                       onClick={handleGenerateSampleNumberAssets}
-                      className="px-2 py-1 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[10px] font-bold uppercase tracking-wider rounded border border-zinc-800 flex items-center space-x-1"
+                      className="px-2.5 py-1 bg-[#2E2E2E] hover:bg-[#404040] text-[#DEDEDE] text-[10px] font-semibold rounded-xl border border-white/[0.06] flex items-center gap-1 transition-colors cursor-pointer"
                       title="Auto-generate matching sample vector number graphics for digits 0-9"
                     >
-                      <Sparkles className="w-3 h-3 text-red-400" />
+                      <Sparkles className="w-3 h-3 text-[#E8C468]" strokeWidth={1.75} />
                       <span>Sample 0-9</span>
                     </button>
                     {editingPreset.numberAssets && Object.keys(editingPreset.numberAssets).length > 0 && (
                       <button
                         type="button"
                         onClick={() => setEditingPreset({ ...editingPreset, numberAssets: {} })}
-                        className="px-2 py-1 bg-zinc-900 hover:bg-red-950/40 text-zinc-400 hover:text-red-400 text-[10px] font-bold uppercase rounded border border-zinc-800"
+                        title="Remove all number PNG assets"
+                        className="px-2.5 py-1 bg-[#242424] hover:bg-[#EB5757]/15 text-[#9E9E9E] hover:text-[#EB5757] text-[10px] font-semibold rounded-xl border border-white/[0.06] cursor-pointer"
                       >
                         Clear All
                       </button>
@@ -1765,17 +1790,17 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                     return (
                       <div
                         key={digit}
-                        className={`relative group bg-zinc-900 border ${
-                          hasAsset ? 'border-red-500/50' : 'border-zinc-800 hover:border-zinc-700'
-                        } rounded p-1.5 flex flex-col items-center justify-between min-h-[90px] transition-all`}
+                        className={`relative group bg-[#242424] border ${
+                          hasAsset ? 'border-[#F25623]/45' : 'border-white/[0.06] hover:border-white/[0.15]'
+                        } rounded-xl p-1.5 flex flex-col items-center justify-between min-h-[90px] transition-all`}
                       >
-                        <span className="text-[10px] font-mono font-bold text-zinc-400 bg-zinc-950 px-1.5 py-0.2 rounded border border-zinc-800">
+                        <span className="text-[10px] font-mono font-bold text-[#9E9E9E] bg-[#171717] px-1.5 py-0.2 rounded-md border border-white/[0.06]">
                           {digit}
                         </span>
 
                         <div className="my-1 flex items-center justify-center h-9 w-full">
                           {isUploadingThis ? (
-                            <Loader2 className="w-4 h-4 text-red-400 animate-spin" />
+                            <Loader2 className="w-4 h-4 text-[#F25623] animate-spin" strokeWidth={1.75} />
                           ) : hasAsset ? (
                             <img
                               src={hasAsset}
@@ -1783,12 +1808,12 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                               className="max-h-9 max-w-full object-contain filter drop-shadow"
                             />
                           ) : (
-                            <span className="text-zinc-600 font-mono text-xs font-bold">{digit}</span>
+                            <span className="text-[#555555] font-mono text-xs font-bold">{digit}</span>
                           )}
                         </div>
 
                         <div className="flex items-center space-x-1 w-full justify-center">
-                          <label className="cursor-pointer text-[9px] font-bold uppercase bg-red-600/20 hover:bg-red-600/30 text-red-400 px-1.5 py-0.5 rounded border border-red-500/30 transition-all text-center w-full truncate">
+                          <label className="cursor-pointer text-[9px] font-semibold bg-[#353535] hover:bg-[#F25623] hover:text-white text-[#DEDEDE] px-1.5 py-0.5 rounded-lg border border-white/[0.06] transition-all text-center w-full truncate">
                             {hasAsset ? 'Change' : '+ R2'}
                             <input
                               type="file"
@@ -1801,10 +1826,10 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                             <button
                               type="button"
                               onClick={() => handleClearNumberAsset(digit)}
-                              className="text-zinc-500 hover:text-red-400 p-0.5"
+                              className="text-[#8E8E8E] hover:text-[#EB5757] p-0.5 cursor-pointer"
                               title="Remove graphic"
                             >
-                              <X className="w-3 h-3" />
+                              <X className="w-3 h-3" strokeWidth={1.75} />
                             </button>
                           )}
                         </div>
@@ -1815,23 +1840,23 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
               </div>
 
               {/* Letter PNG Asset Grid (A-Z + Special: Ö, É, A') */}
-              <div className="bg-zinc-950 p-4 rounded-lg border border-zinc-800 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+              <div className="bento-well p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/[0.06] pb-3">
                   <div>
-                    <h3 className="text-xs font-bold text-red-400 uppercase tracking-wider flex items-center space-x-2">
-                      <ImageIcon className="w-4 h-4" />
-                      <span>Upload Letter & Special Character Assets (A-Z, Ö, É, A') to Cloudflare R2</span>
+                    <h3 className="text-xs font-semibold text-[#DEDEDE] flex items-center gap-2">
+                      <ImageIcon className="w-4 h-4 text-[#F25623]" strokeWidth={1.75} />
+                      <span>Upload Letter &amp; Special Character Assets (A-Z, Ö, É, A') to Cloudflare R2</span>
                     </h3>
-                    <p className="text-[10px] text-zinc-500 font-mono">
+                    <p className="text-[10px] text-[#8E8E8E] font-mono mt-0.5">
                       Custom PNG cuts for A-Z letters and special characters (Ö, É, A') saved in R2.
                     </p>
                   </div>
-                  <div className="flex items-center flex-wrap gap-2">
+                  <div className="flex items-center flex-wrap gap-1.5">
                     <label
-                      className="cursor-pointer px-2 py-1 bg-zinc-900 hover:bg-zinc-800 text-red-400 text-[10px] font-bold uppercase tracking-wider rounded border border-zinc-800 flex items-center space-x-1"
+                      className="cursor-pointer px-2.5 py-1 bg-[#2E2E2E] hover:bg-[#404040] text-[#DEDEDE] text-[10px] font-semibold rounded-xl border border-white/[0.06] flex items-center gap-1 transition-colors"
                       title="Upload a folder containing letter assets (A-Z, Ö, É, A')"
                     >
-                      <Folder className="w-3 h-3" />
+                      <Folder className="w-3 h-3 text-[#F25623]" strokeWidth={1.75} />
                       <span>Folder</span>
                       <input
                         type="file"
@@ -1844,10 +1869,10 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                       />
                     </label>
                     <label
-                      className="cursor-pointer px-2 py-1 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[10px] font-bold uppercase tracking-wider rounded border border-zinc-800 flex items-center space-x-1"
+                      className="cursor-pointer px-2.5 py-1 bg-[#2E2E2E] hover:bg-[#404040] text-[#DEDEDE] text-[10px] font-semibold rounded-xl border border-white/[0.06] flex items-center gap-1 transition-colors"
                       title="Select multiple letter files (A-Z)"
                     >
-                      <Files className="w-3 h-3 text-red-400" />
+                      <Files className="w-3 h-3 text-[#F25623]" strokeWidth={1.75} />
                       <span>Files</span>
                       <input
                         type="file"
@@ -1863,17 +1888,18 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                     <button
                       type="button"
                       onClick={handleGenerateSampleLetterAssets}
-                      className="px-2 py-1 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[10px] font-bold uppercase tracking-wider rounded border border-zinc-800 flex items-center space-x-1"
+                      className="px-2.5 py-1 bg-[#2E2E2E] hover:bg-[#404040] text-[#DEDEDE] text-[10px] font-semibold rounded-xl border border-white/[0.06] flex items-center gap-1 transition-colors cursor-pointer"
                       title="Auto-generate sample A-Z vector letter graphics"
                     >
-                      <Sparkles className="w-3 h-3 text-red-400" />
+                      <Sparkles className="w-3 h-3 text-[#E8C468]" strokeWidth={1.75} />
                       <span>Sample A-Z</span>
                     </button>
                     {editingPreset.letterAssets && Object.keys(editingPreset.letterAssets).length > 0 && (
                       <button
                         type="button"
                         onClick={() => setEditingPreset({ ...editingPreset, letterAssets: {} })}
-                        className="px-2 py-1 bg-zinc-900 hover:bg-red-950/40 text-zinc-400 hover:text-red-400 text-[10px] font-bold uppercase rounded border border-zinc-800"
+                        title="Remove all letter PNG assets"
+                        className="px-2.5 py-1 bg-[#242424] hover:bg-[#EB5757]/15 text-[#9E9E9E] hover:text-[#EB5757] text-[10px] font-semibold rounded-xl border border-white/[0.06] cursor-pointer"
                       >
                         Clear All
                       </button>
@@ -1881,7 +1907,7 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-6 sm:grid-cols-10 md:grid-cols-15 gap-1.5 max-h-52 overflow-y-auto p-1.5 bg-zinc-900/40 rounded border border-zinc-800/80">
+                <div className="grid grid-cols-6 sm:grid-cols-10 md:grid-cols-15 gap-1.5 max-h-52 overflow-y-auto p-2 bg-[#171717] rounded-xl border border-white/[0.05]">
                   {ALL_LETTER_KEYS.map((letter) => {
                     const hasAsset = editingPreset.letterAssets && editingPreset.letterAssets[letter];
                     const isUploadingThis = uploadingAssetKey === `let-${letter}`;
@@ -1889,19 +1915,19 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                     return (
                       <div
                         key={letter}
-                        className={`relative group bg-zinc-900 border ${
+                        className={`relative group bg-[#242424] border ${
                           hasAsset
-                            ? isSpecialChar ? 'border-amber-500/70 shadow-sm shadow-amber-950/30' : 'border-red-500/50'
-                            : isSpecialChar ? 'border-amber-900/50 bg-amber-950/10 hover:border-amber-700/80' : 'border-zinc-800 hover:border-zinc-700'
-                        } rounded p-1 flex flex-col items-center justify-between min-h-[75px] transition-all`}
+                            ? isSpecialChar ? 'border-[#E2B93B]/60' : 'border-[#F25623]/45'
+                            : isSpecialChar ? 'border-[#E2B93B]/25 bg-[#E2B93B]/[0.05]' : 'border-white/[0.06] hover:border-white/[0.15]'
+                        } rounded-xl p-1 flex flex-col items-center justify-between min-h-[75px] transition-all`}
                       >
-                        <span className={`text-[9px] font-mono font-bold ${isSpecialChar ? 'text-amber-400 border-amber-800/80 bg-amber-950/40' : 'text-zinc-400 border-zinc-800 bg-zinc-950'} px-1 rounded border`}>
+                        <span className={`text-[9px] font-mono font-bold ${isSpecialChar ? 'text-[#E8C468] border-[#E2B93B]/30 bg-[#171717]' : 'text-[#9E9E9E] border-white/[0.06] bg-[#171717]'} px-1 rounded border`}>
                           {letter}
                         </span>
 
                         <div className="my-0.5 flex items-center justify-center h-6 w-full">
                           {isUploadingThis ? (
-                            <Loader2 className="w-3 h-3 text-red-400 animate-spin" />
+                            <Loader2 className="w-3 h-3 text-[#F25623] animate-spin" strokeWidth={1.75} />
                           ) : hasAsset ? (
                             <img
                               src={hasAsset}
@@ -1909,12 +1935,12 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                               className="max-h-6 max-w-full object-contain filter drop-shadow"
                             />
                           ) : (
-                            <span className={`${isSpecialChar ? 'text-amber-400/80' : 'text-zinc-600'} font-mono text-[10px] font-bold`}>{letter}</span>
+                            <span className={`${isSpecialChar ? 'text-[#E8C468]/70' : 'text-[#555555]'} font-mono text-[10px] font-bold`}>{letter}</span>
                           )}
                         </div>
 
                         <div className="flex items-center space-x-1 w-full justify-center">
-                          <label className={`cursor-pointer text-[8px] font-bold uppercase ${isSpecialChar ? 'bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border-amber-500/30' : 'bg-red-600/20 hover:bg-red-600/30 text-red-400 border-red-500/30'} px-1 py-0.5 rounded border transition-all text-center w-full truncate`}>
+                          <label className={`cursor-pointer text-[8px] font-semibold ${isSpecialChar ? 'bg-[#E2B93B]/15 hover:bg-[#E2B93B]/30 text-[#E8C468] border-[#E2B93B]/25' : 'bg-[#353535] hover:bg-[#F25623] hover:text-white text-[#DEDEDE] border-white/[0.06]'} px-1 py-0.5 rounded-md border transition-all text-center w-full truncate`}>
                             {hasAsset ? 'Edit' : '+R2'}
                             <input
                               type="file"
@@ -1927,9 +1953,10 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                             <button
                               type="button"
                               onClick={() => handleClearLetterAsset(letter)}
-                              className="text-zinc-500 hover:text-red-400 p-0.5"
+                              title={`Remove ${letter} asset`}
+                              className="text-[#8E8E8E] hover:text-[#EB5757] p-0.5 cursor-pointer"
                             >
-                              <X className="w-2.5 h-2.5" />
+                              <X className="w-2.5 h-2.5" strokeWidth={1.75} />
                             </button>
                           )}
                         </div>
@@ -1940,25 +1967,25 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
               </div>
 
               {/* Dedicated Dot (.) PNG Asset Upload Section */}
-              <div className="bg-zinc-950 p-4 rounded-lg border border-zinc-800 space-y-3">
+              <div className="bento-well p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center space-x-2">
-                      <ImageIcon className="w-4 h-4" />
+                    <h3 className="text-xs font-semibold text-[#E8C468] flex items-center gap-2">
+                      <ImageIcon className="w-4 h-4" strokeWidth={1.75} />
                       <span>Upload Dot / Period Asset ( . ) to Cloudflare R2</span>
                     </h3>
-                    <p className="text-[10px] text-zinc-500 font-mono mt-0.5">
-                      Used automatically for initials & dots in jersey names (e.g., C.RONALDO, R.SHOFIK, SS.SOJIB).
+                    <p className="text-[10px] text-[#8E8E8E] font-mono mt-0.5">
+                      Used automatically for initials &amp; dots in jersey names (e.g., C.RONALDO, R.SHOFIK, SS.SOJIB).
                     </p>
                   </div>
 
-                  <div className="flex items-center space-x-3 bg-zinc-900/70 px-3 py-2 rounded-lg border border-zinc-800">
-                    <div className="flex flex-col items-center justify-center w-12 h-12 rounded bg-zinc-950 border border-zinc-800 p-1.5 relative">
-                      <span className="absolute -top-1.5 -left-1.5 text-[9px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1 rounded">
+                  <div className="flex items-center space-x-3 bg-[#242424] px-3 py-2 rounded-xl border border-white/[0.06]">
+                    <div className="flex flex-col items-center justify-center w-12 h-12 rounded-xl bg-[#171717] border border-white/[0.08] p-1.5 relative">
+                      <span className="absolute -top-1.5 -left-1.5 text-[9px] font-mono font-bold bg-[#E2B93B]/20 text-[#E8C468] border border-[#E2B93B]/35 px-1 rounded">
                         .
                       </span>
                       {uploadingAssetKey === 'let-.' ? (
-                        <Loader2 className="w-4 h-4 text-amber-400 animate-spin" />
+                        <Loader2 className="w-4 h-4 text-[#E8C468] animate-spin" strokeWidth={1.75} />
                       ) : editingPreset.letterAssets?.['.'] ? (
                         <img
                           src={editingPreset.letterAssets['.']}
@@ -1966,12 +1993,12 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                           className="max-h-8 max-w-full object-contain filter drop-shadow"
                         />
                       ) : (
-                        <span className="text-zinc-500 font-mono text-lg font-black leading-none">.</span>
+                        <span className="text-[#8E8E8E] font-mono text-lg font-black leading-none">.</span>
                       )}
                     </div>
 
-                    <div className="flex items-center space-x-2">
-                      <label className="cursor-pointer px-3 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-[11px] font-bold uppercase tracking-wider rounded border border-amber-500/40 transition-all">
+                    <div className="flex items-center gap-2">
+                      <label className="cursor-pointer px-3 py-1.5 bg-[#E2B93B]/15 hover:bg-[#E2B93B]/25 text-[#E8C468] text-[11px] font-semibold rounded-xl border border-[#E2B93B]/35 transition-all">
                         {editingPreset.letterAssets?.['.'] ? 'Edit Dot PNG' : '+ Upload Dot PNG'}
                         <input
                           type="file"
@@ -1984,10 +2011,10 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                         <button
                           type="button"
                           onClick={() => handleClearLetterAsset('.')}
-                          className="px-2 py-1.5 bg-zinc-900 hover:bg-red-950/50 text-zinc-400 hover:text-red-400 text-[11px] font-bold uppercase rounded border border-zinc-800 flex items-center space-x-1"
+                          className="px-2.5 py-1.5 bg-[#1D1D1D] hover:bg-[#EB5757]/15 text-[#9E9E9E] hover:text-[#EB5757] text-[11px] font-semibold rounded-xl border border-white/[0.06] flex items-center gap-1 cursor-pointer"
                           title="Remove dot asset"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          <X className="w-3.5 h-3.5" strokeWidth={1.75} />
                           <span>Clear</span>
                         </button>
                       )}
@@ -1997,49 +2024,49 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
               </div>
 
               {/* Color & Stroke Specifications */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-zinc-950 p-4 rounded-lg border border-zinc-800">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bento-well p-4">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  <label className="block text-[11px] font-medium text-[#9E9E9E] mb-1.5">
                     Text Fill Color
                   </label>
-                  <div className="flex items-center space-x-2">
+                  <div className="flex items-center gap-2">
                     <input
                       type="color"
                       value={editingPreset.textColor}
                       onChange={(e) => setEditingPreset({ ...editingPreset, textColor: e.target.value })}
-                      className="w-8 h-8 rounded border border-zinc-700 bg-transparent cursor-pointer"
+                      className="w-8 h-8 rounded-lg border border-white/[0.12] bg-transparent cursor-pointer"
                     />
                     <input
                       type="text"
                       value={editingPreset.textColor}
                       onChange={(e) => setEditingPreset({ ...editingPreset, textColor: e.target.value })}
-                      className="w-full bg-zinc-900 text-white px-2 py-1.5 rounded border border-zinc-800 text-xs font-mono"
+                      className="w-full bg-[#242424] text-[#DEDEDE] px-2 py-1.5 rounded-xl border border-white/[0.08] text-xs font-mono"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  <label className="block text-[11px] font-medium text-[#9E9E9E] mb-1.5">
                     Outer Stroke Color
                   </label>
-                  <div className="flex items-center space-x-2">
+                  <div className="flex items-center gap-2">
                     <input
                       type="color"
                       value={editingPreset.strokeColor}
                       onChange={(e) => setEditingPreset({ ...editingPreset, strokeColor: e.target.value })}
-                      className="w-8 h-8 rounded border border-zinc-700 bg-transparent cursor-pointer"
+                      className="w-8 h-8 rounded-lg border border-white/[0.12] bg-transparent cursor-pointer"
                     />
                     <input
                       type="text"
                       value={editingPreset.strokeColor}
                       onChange={(e) => setEditingPreset({ ...editingPreset, strokeColor: e.target.value })}
-                      className="w-full bg-zinc-900 text-white px-2 py-1.5 rounded border border-zinc-800 text-xs font-mono"
+                      className="w-full bg-[#242424] text-[#DEDEDE] px-2 py-1.5 rounded-xl border border-white/[0.08] text-xs font-mono"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  <label className="block text-[11px] font-medium text-[#9E9E9E] mb-1.5">
                     Outer Stroke (PX)
                   </label>
                   <input
@@ -2048,12 +2075,12 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                     max="20"
                     value={editingPreset.strokeWidth}
                     onChange={(e) => setEditingPreset({ ...editingPreset, strokeWidth: parseInt(e.target.value) || 0 })}
-                    className="w-full bg-zinc-900 text-white px-3 py-1.5 rounded border border-zinc-800 text-xs font-mono"
+                    className="w-full bg-[#242424] text-[#DEDEDE] px-3 py-1.5 rounded-xl border border-white/[0.08] text-xs font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  <label className="block text-[11px] font-medium text-[#9E9E9E] mb-1.5">
                     Text Effect
                   </label>
                   <select
@@ -2070,7 +2097,7 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                         arcAmount: editingPreset.arcAmount || editingPreset.arcCurvature || 24,
                       });
                     }}
-                    className="w-full bg-zinc-900 text-white px-3 py-1.5 rounded border border-zinc-800 text-xs font-mono"
+                    className="w-full bg-[#242424] text-[#DEDEDE] px-3 py-1.5 rounded-xl border border-white/[0.08] text-xs font-mono"
                   >
                     <option value="none">Flat (Standard Line)</option>
                     <option value="arc">Curved Arch (Upward Arc Path)</option>
@@ -2081,7 +2108,7 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
 
                 {editingPreset.textEffect === 'arc' && (
                   <div>
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-red-400 mb-1">
+                    <label className="block text-[11px] font-semibold text-[#FF8C66] mb-1">
                       Arc Curve Angle: <strong>{editingPreset.arcAmount || 15}°</strong>
                     </label>
                     <input
@@ -2092,16 +2119,16 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                       onChange={(e) =>
                         setEditingPreset({ ...editingPreset, arcAmount: parseInt(e.target.value) || 15 })
                       }
-                      className="w-full accent-red-500 cursor-pointer my-1"
+                      className="w-full accent-[#F25623] cursor-pointer my-1"
                     />
                   </div>
                 )}
               </div>
 
               {/* Default Dimensions */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-zinc-950 p-4 rounded-lg border border-zinc-800">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bento-well p-4">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  <label className="block text-[11px] font-medium text-[#9E9E9E] mb-1">
                     Name Width (Inches)
                   </label>
                   <input
@@ -2111,12 +2138,12 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                     onChange={(e) =>
                       setEditingPreset({ ...editingPreset, defaultNameWidthInches: parseFloat(e.target.value) || 12.0 })
                     }
-                    className="w-full bg-zinc-950 text-white px-3 py-2 rounded border border-zinc-800 focus:border-red-500 text-xs font-mono"
+                    className="w-full bg-[#242424] text-[#DEDEDE] px-3 py-2 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none text-xs font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  <label className="block text-[11px] font-medium text-[#9E9E9E] mb-1">
                     Name Height (Inches)
                   </label>
                   <input
@@ -2126,12 +2153,12 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                     onChange={(e) =>
                       setEditingPreset({ ...editingPreset, defaultNameHeightInches: parseFloat(e.target.value) || 2.2 })
                     }
-                    className="w-full bg-zinc-950 text-white px-3 py-2 rounded border border-zinc-800 focus:border-red-500 text-xs font-mono"
+                    className="w-full bg-[#242424] text-[#DEDEDE] px-3 py-2 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none text-xs font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                  <label className="block text-[11px] font-medium text-[#9E9E9E] mb-1">
                     Number Height (Inches)
                   </label>
                   <input
@@ -2141,13 +2168,13 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                     onChange={(e) =>
                       setEditingPreset({ ...editingPreset, defaultNumberHeightInches: parseFloat(e.target.value) || 9.5 })
                     }
-                    className="w-full bg-zinc-950 text-white px-3 py-2 rounded border border-zinc-800 focus:border-red-500 text-xs font-mono"
+                    className="w-full bg-[#242424] text-[#DEDEDE] px-3 py-2 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none text-xs font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
-                    Letter Spacing (Kerning/PX)
+                  <label className="block text-[11px] font-medium text-[#9E9E9E] mb-1">
+                    Letter Spacing (PX)
                   </label>
                   <input
                     type="number"
@@ -2156,50 +2183,50 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                     onChange={(e) =>
                       setEditingPreset({ ...editingPreset, letterSpacing: parseFloat(e.target.value) || 0 })
                     }
-                    className="w-full bg-zinc-950 text-white px-3 py-2 rounded border border-zinc-800 focus:border-red-500 text-xs font-mono"
+                    className="w-full bg-[#242424] text-[#DEDEDE] px-3 py-2 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none text-xs font-mono"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1">
+                <label className="block text-[11px] font-semibold text-[#BDBDBD] mb-1.5">
                   Notes / Description
                 </label>
                 <input
                   type="text"
                   value={editingPreset.notes || ''}
                   onChange={(e) => setEditingPreset({ ...editingPreset, notes: e.target.value })}
-                  className="w-full bg-zinc-950 text-white px-3 py-2 rounded border border-zinc-800 focus:border-red-500 text-xs font-mono placeholder:text-zinc-600"
+                  className="w-full bg-[#171717] text-[#DEDEDE] px-3 py-2 rounded-xl border border-white/[0.08] focus:border-[#F25623]/70 focus:outline-none text-xs font-mono placeholder:text-[#666666]"
                   placeholder="e.g. Official club font specification"
                 />
               </div>
 
               </div>
 
-              <div className="flex items-center justify-end space-x-3 px-4 sm:px-6 py-3.5 border-t border-zinc-800 bg-zinc-900/95 shrink-0">
+              <div className="flex items-center justify-end gap-3 px-5 sm:px-6 py-3.5 border-t border-white/[0.06] bg-[#242424] shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     setEditingPreset(null);
                     setIsCreating(false);
                   }}
-                  className="px-4 py-2 text-zinc-400 hover:text-white text-xs font-bold uppercase tracking-wider"
+                  className="px-4 py-2 text-[#A8A8A8] hover:text-[#DEDEDE] rounded-xl hover:bg-[#353535] text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSavingCloud}
-                  className="px-5 sm:px-6 py-2 bg-red-600 text-white font-bold uppercase tracking-wider rounded shadow-lg shadow-red-900/20 hover:bg-red-500 text-xs flex items-center space-x-2 disabled:opacity-50"
+                  className="px-5 sm:px-6 py-2.5 bg-[#F25623] text-white font-semibold rounded-xl shadow-md hover:bg-[#E04A19] text-xs flex items-center gap-2 disabled:opacity-50 transition-all cursor-pointer"
                 >
                   {isSavingCloud ? (
                     <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Saving to Cloudflare D1 & R2...</span>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.75} />
+                      <span>Saving to Cloudflare D1 &amp; R2...</span>
                     </>
                   ) : (
                     <>
-                      <UploadCloud className="w-3.5 h-3.5" />
+                      <UploadCloud className="w-3.5 h-3.5" strokeWidth={1.75} />
                       <span>Save Preset Specification</span>
                     </>
                   )}
@@ -2213,109 +2240,110 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
       {/* Cloudflare D1 & R2 Diagnostics and Schema Repair Modal */}
       {showDiagnostics && (
         <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-hidden"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-hidden"
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-zinc-900 border border-zinc-700 w-full max-w-3xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] rounded-2xl shadow-2xl flex flex-col overflow-hidden font-mono text-xs">
-            <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-zinc-800 bg-zinc-900 shrink-0">
-              <div className="flex items-center space-x-2.5 min-w-0 pr-3">
-                <Database className="w-5 h-5 text-sky-400 shrink-0" />
-                <h2 className="text-sm sm:text-base font-bold text-white uppercase tracking-wider truncate">
-                  Cloudflare D1 & R2 Diagnostics & Schema Repair
+          <div className="bento-shell w-full max-w-3xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden font-mono text-xs">
+            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-white/[0.06] bg-[#242424] shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0 pr-3">
+                <Database className="w-5 h-5 text-[#F25623] shrink-0" strokeWidth={1.75} />
+                <h2 className="text-sm sm:text-base font-bold text-[#DEDEDE] font-sans truncate">
+                  Cloudflare D1 &amp; R2 Diagnostics &amp; Schema Repair
                 </h2>
               </div>
               <button
                 type="button"
                 aria-label="Close diagnostics"
+                title="Close diagnostics"
                 onClick={() => setShowDiagnostics(false)}
-                className="p-1.5 text-zinc-400 hover:text-white rounded-lg hover:bg-zinc-800 shrink-0"
+                className="p-2 text-[#9E9E9E] hover:text-white rounded-xl hover:bg-[#3A3A3A] shrink-0 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5" strokeWidth={1.75} />
               </button>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-6 py-5 space-y-5">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 py-5 space-y-5">
               {/* Status Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl bg-zinc-950 border border-zinc-800">
+                <div className="bento-well p-4">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-zinc-400 uppercase text-[10px] font-bold">D1 Database Status</span>
+                    <span className="text-[#9E9E9E] uppercase text-[10px] font-bold">D1 Database Status</span>
                     <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        diagnosticsData?.d1Connected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase ${
+                        diagnosticsData?.d1Connected ? 'bg-[#6FCF97]/15 text-[#7CD4A0]' : 'bg-[#EB5757]/15 text-[#F29B9B]'
                       }`}
                     >
                       {diagnosticsData?.d1Connected ? 'Connected' : 'Offline / Error'}
                     </span>
                   </div>
-                  <p className="text-white font-bold">{diagnosticsData?.d1DatabaseName || 'spideyjerseydtf (MY_DB)'}</p>
-                  <p className="text-zinc-500 text-[11px] mt-1">
-                    Presets stored in D1: <strong className="text-zinc-300">{diagnosticsData?.presetCount ?? '—'}</strong>
+                  <p className="text-[#DEDEDE] font-bold">{diagnosticsData?.d1DatabaseName || 'spideyjerseydtf (MY_DB)'}</p>
+                  <p className="text-[#8E8E8E] text-[11px] mt-1">
+                    Presets stored in D1: <strong className="text-[#DEDEDE]">{diagnosticsData?.presetCount ?? '—'}</strong>
                   </p>
                   {diagnosticsData?.d1Error && (
-                    <p className="text-red-400 text-[11px] mt-2 bg-red-950/40 p-2 rounded border border-red-900/50">
+                    <p className="text-[#F29B9B] text-[11px] mt-2 bg-[#EB5757]/10 p-2 rounded-xl border border-[#EB5757]/25">
                       Error: {diagnosticsData.d1Error}
                     </p>
                   )}
                 </div>
 
-                <div className="p-4 rounded-xl bg-zinc-950 border border-zinc-800">
+                <div className="bento-well p-4">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-zinc-400 uppercase text-[10px] font-bold">R2 Storage Bucket</span>
+                    <span className="text-[#9E9E9E] uppercase text-[10px] font-bold">R2 Storage Bucket</span>
                     <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        diagnosticsData?.r2BucketBound ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase ${
+                        diagnosticsData?.r2BucketBound ? 'bg-[#6FCF97]/15 text-[#7CD4A0]' : 'bg-[#E2B93B]/15 text-[#E8C468]'
                       }`}
                     >
                       {diagnosticsData?.r2BucketBound ? 'Bound' : 'Not Bound'}
                     </span>
                   </div>
-                  <p className="text-white font-bold">{diagnosticsData?.r2BucketName || 'spidery-assets'}</p>
-                  <p className="text-zinc-500 text-[11px] mt-1">
+                  <p className="text-[#DEDEDE] font-bold">{diagnosticsData?.r2BucketName || 'spidery-assets'}</p>
+                  <p className="text-[#8E8E8E] text-[11px] mt-1">
                     Stores custom TTF/OTF fonts and PNG numbers
                   </p>
                 </div>
               </div>
 
               {/* Column Schema Verification Card */}
-              <div className="p-4 rounded-xl bg-zinc-950 border border-zinc-800">
+              <div className="bento-well p-4">
                 <div className="flex items-center justify-between mb-3">
-                  <span className="text-zinc-300 font-bold uppercase text-[11px] flex items-center space-x-2">
-                    <Activity className="w-4 h-4 text-sky-400" />
-                    <span>Database Schema & Column Audit (design_presets table)</span>
+                  <span className="text-[#DEDEDE] font-bold uppercase text-[11px] flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-[#F25623]" strokeWidth={1.75} />
+                    <span>Database Schema &amp; Column Audit (design_presets table)</span>
                   </span>
-                  <span className="text-zinc-500 text-[10px]">
+                  <span className="text-[#8E8E8E] text-[10px]">
                     {diagnosticsData?.columns ? `${diagnosticsData.columns.length} columns verified` : 'Checking...'}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                  <div className="flex items-center justify-between p-2 rounded bg-zinc-900 border border-zinc-800">
-                    <span className="text-zinc-300">hasSmallChestNumber (Chest toggle):</span>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#242424] border border-white/[0.06]">
+                    <span className="text-[#DEDEDE]">hasSmallChestNumber (Chest toggle):</span>
                     {diagnosticsData?.hasSmallChestNumber ? (
-                      <span className="text-emerald-400 font-bold flex items-center space-x-1">
-                        <CheckCheck className="w-3.5 h-3.5" />
+                      <span className="text-[#7CD4A0] font-bold flex items-center gap-1">
+                        <CheckCheck className="w-3.5 h-3.5" strokeWidth={1.75} />
                         <span>Present (OK)</span>
                       </span>
                     ) : (
-                      <span className="text-amber-400 font-bold flex items-center space-x-1">
-                        <AlertTriangle className="w-3.5 h-3.5" />
+                      <span className="text-[#E8C468] font-bold flex items-center gap-1">
+                        <AlertTriangle className="w-3.5 h-3.5" strokeWidth={1.75} />
                         <span>Missing in D1</span>
                       </span>
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between p-2 rounded bg-zinc-900 border border-zinc-800">
-                    <span className="text-zinc-300">smallChestNumberHeightInches (Chest size):</span>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#242424] border border-white/[0.06]">
+                    <span className="text-[#DEDEDE]">smallChestNumberHeightInches (Chest size):</span>
                     {diagnosticsData?.hasSmallChestNumberHeightInches ? (
-                      <span className="text-emerald-400 font-bold flex items-center space-x-1">
-                        <CheckCheck className="w-3.5 h-3.5" />
+                      <span className="text-[#7CD4A0] font-bold flex items-center gap-1">
+                        <CheckCheck className="w-3.5 h-3.5" strokeWidth={1.75} />
                         <span>Present (OK)</span>
                       </span>
                     ) : (
-                      <span className="text-amber-400 font-bold flex items-center space-x-1">
-                        <AlertTriangle className="w-3.5 h-3.5" />
+                      <span className="text-[#E8C468] font-bold flex items-center gap-1">
+                        <AlertTriangle className="w-3.5 h-3.5" strokeWidth={1.75} />
                         <span>Missing in D1</span>
                       </span>
                     )}
@@ -2323,26 +2351,27 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
                 </div>
 
                 {diagnosticsData?.migrationNeeded && (
-                  <div className="mt-3 p-3 bg-amber-950/40 border border-amber-500/40 rounded text-amber-200 text-[11px]">
+                  <div className="mt-3 p-3 bg-[#E2B93B]/10 border border-[#E2B93B]/30 rounded-xl text-[#E8C468] text-[11px]">
                     <strong>Action Required:</strong> Your Cloudflare D1 database table was created before the chest number columns were introduced. Click the button below to auto-upgrade your database without losing any existing presets!
                   </div>
                 )}
               </div>
 
               {/* Migration Action Button */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 bg-zinc-950/80 rounded-xl border border-zinc-800">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 bento-well">
                 <div>
-                  <h4 className="font-bold text-white">One-Click D1 Database Auto-Migration</h4>
-                  <p className="text-zinc-400 text-[11px] mt-0.5">
+                  <h4 className="font-bold text-[#DEDEDE]">One-Click D1 Database Auto-Migration</h4>
+                  <p className="text-[#9E9E9E] text-[11px] mt-0.5">
                     Ensures all missing columns (chest number toggle, heights, outlines) and unique indexes are added safely.
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={handleRunMigration}
                   disabled={isMigrating}
-                  className="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 text-white font-bold uppercase tracking-wider text-xs rounded-lg transition-all flex items-center space-x-2 shrink-0 disabled:opacity-50"
+                  className="px-5 py-2.5 bg-[#F25623] hover:bg-[#E04A19] text-white font-semibold text-xs rounded-xl transition-all flex items-center gap-2 shrink-0 disabled:opacity-50 cursor-pointer"
                 >
-                  <Wrench className={`w-4 h-4 ${isMigrating ? 'animate-spin' : ''}`} />
+                  <Wrench className={`w-4 h-4 ${isMigrating ? 'animate-spin' : ''}`} strokeWidth={1.75} />
                   <span>{isMigrating ? 'Migrating D1 Schema...' : 'Run Auto-Migration Now'}</span>
                 </button>
               </div>
@@ -2350,10 +2379,10 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
               {/* Migration result log */}
               {migrationLog && (
                 <div
-                  className={`p-3 rounded-lg border text-[11px] ${
+                  className={`p-3 rounded-xl border text-[11px] ${
                     migrationLog.type === 'success'
-                      ? 'bg-emerald-950/50 border-emerald-500/50 text-emerald-300'
-                      : 'bg-red-950/50 border-red-500/50 text-red-300'
+                      ? 'bg-[#6FCF97]/12 border-[#6FCF97]/30 text-[#98E2B7]'
+                      : 'bg-[#EB5757]/12 border-[#EB5757]/30 text-[#F29B9B]'
                   }`}
                 >
                   {migrationLog.message}
@@ -2361,32 +2390,32 @@ export const DatabaseManager: React.FC<DatabaseManagerProps> = ({
               )}
 
               {/* Bengali & English Checklist Guide */}
-              <div className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] text-zinc-300 space-y-2">
-                <h4 className="font-bold text-white uppercase tracking-wider text-xs flex items-center space-x-2">
+              <div className="p-4 bento-well text-[11px] text-[#DEDEDE] space-y-2">
+                <h4 className="font-bold text-[#DEDEDE] text-xs flex items-center gap-2">
                   <span>Cloudflare চেকলিস্ট ও সমস্যা সমাধানের গাইড (What to check):</span>
                 </h4>
-                <ol className="list-decimal pl-5 space-y-1.5 text-zinc-400">
+                <ol className="list-decimal pl-5 space-y-1.5 text-[#9E9E9E]">
                   <li>
-                    <strong className="text-zinc-200">D1 Database Schema:</strong> নতুন প্রিসেট যোগ করতে গেলে <code className="text-sky-300">hasSmallChestNumber</code> এবং <code className="text-sky-300">smallChestNumberHeightInches</code> কলাম D1 টেবিলে থাকতে হবে। উপরের <strong>"Run Auto-Migration Now"</strong> বোতামে ক্লিক করলে এটি স্বয়ংক্রিয়ভাবে D1 টেবিলে যুক্ত হয়ে যাবে।
+                    <strong className="text-[#DEDEDE]">D1 Database Schema:</strong> নতুন প্রিসেট যোগ করতে গেলে <code className="text-[#E8C468]">hasSmallChestNumber</code> এবং <code className="text-[#E8C468]">smallChestNumberHeightInches</code> কলাম D1 টেবিলে থাকতে হবে। উপরের <strong>"Run Auto-Migration Now"</strong> বোতামে ক্লিক করলে এটি স্বয়ংক্রিয়ভাবে D1 টেবিলে যুক্ত হয়ে যাবে।
                   </li>
                   <li>
-                    <strong className="text-zinc-200">Cloudflare Worker Deployment:</strong> আপনি যদি সম্প্রতি কোড আপডেট করে থাকেন, তবে টার্মিনালে <code className="text-sky-300">npx wrangler deploy</code> চালিয়ে ক্লাউডফ্লেয়ার লাইভ ওয়ার্কার আপডেট হয়েছে কিনা তা নিশ্চিত করুন।
+                    <strong className="text-[#DEDEDE]">Cloudflare Worker Deployment:</strong> আপনি যদি সম্প্রতি কোড আপডেট করে থাকেন, তবে টার্মিনালে <code className="text-[#E8C468]">npx wrangler deploy</code> চালিয়ে ক্লাউডফ্লেয়ার লাইভ ওয়ার্কার আপডেট হয়েছে কিনা তা নিশ্চিত করুন।
                   </li>
                   <li>
-                    <strong className="text-zinc-200">Cloudflare R2 Bucket Binding:</strong> ক্লাউড ড্যাশবোর্ডে <code className="text-sky-300">spidery-assets</code> বাকেট তৈরি থাকতে হবে এবং <code className="text-sky-300">wrangler.toml</code> ফাইলে <code className="text-sky-300">MY_BUCKET</code> বাইন্ডিং ঠিক থাকতে হবে, যাতে ফন্ট ও ছবির বড় ফাইল ক্লাউডে সেভ হতে পারে।
+                    <strong className="text-[#DEDEDE]">Cloudflare R2 Bucket Binding:</strong> ক্লাউড ড্যাশবোর্ডে <code className="text-[#E8C468]">spidery-assets</code> বাকেট তৈরি থাকতে হবে এবং <code className="text-[#E8C468]">wrangler.toml</code> ফাইলে <code className="text-[#E8C468]">MY_BUCKET</code> বাইন্ডিং ঠিক থাকতে হবে, যাতে ফন্ট ও ছবির বড় ফাইল ক্লাউডে সেভ হতে পারে।
                   </li>
                   <li>
-                    <strong className="text-zinc-200">Auto-Fallback Protection:</strong> ক্লাউড সেভ কোনো কারণে ফেল করলে ডেটা যেন নষ্ট না হয় সেজন্য এটি ব্রাউজার লোকাল স্টোরেজে ব্যাকআপ থাকে। D1 মাইগ্রেশন রান করলেই এটি ক্লাউডে পার্মানেন্টলি সেভ হয়ে যাবে।
+                    <strong className="text-[#DEDEDE]">Auto-Fallback Protection:</strong> ক্লাউড সেভ কোনো কারণে ফেল করলে ডেটা যেন নষ্ট না হয় সেজন্য এটি ব্রাউজার লোকাল স্টোরেজে ব্যাকআপ থাকে। D1 মাইগ্রেশন রান করলেই এটি ক্লাউডে পার্মানেন্টলি সেভ হয়ে যাবে।
                   </li>
                 </ol>
               </div>
             </div>
 
-            <div className="px-4 sm:px-6 py-3.5 border-t border-zinc-800 bg-zinc-900/95 flex justify-end shrink-0">
+            <div className="px-5 sm:px-6 py-3.5 border-t border-white/[0.06] bg-[#242424] flex justify-end shrink-0">
               <button
                 type="button"
                 onClick={() => setShowDiagnostics(false)}
-                className="px-5 py-2 bg-zinc-800 hover:bg-zinc-700 text-white rounded font-bold uppercase text-xs"
+                className="px-5 py-2 bg-[#383838] hover:bg-[#4D4D4D] text-[#DEDEDE] rounded-xl font-semibold text-xs cursor-pointer"
               >
                 Close Diagnostics
               </button>

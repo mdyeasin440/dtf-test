@@ -30,9 +30,9 @@ export const PWAInstallButton: React.FC = () => {
         type="button"
         onClick={handleClick}
         title="Install Spidey Jersey as an App"
-        className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-red-600/15 hover:bg-red-600 text-red-300 hover:text-white border border-red-500/40 hover:border-red-500 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all shadow-sm shrink-0 cursor-pointer"
+        className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-[#2C2C2C] hover:bg-[#3A3A3A] text-[#DEDEDE] hover:text-white border border-white/[0.08] text-[11px] sm:text-xs font-semibold transition-all duration-200 shadow-sm shrink-0 cursor-pointer active:scale-[0.98]"
       >
-        <Download className="w-3.5 h-3.5 shrink-0" />
+        <Download className="w-3.5 h-3.5 text-[#F25623] shrink-0" strokeWidth={1.75} />
         <span>Install App</span>
       </button>
 
@@ -42,21 +42,21 @@ export const PWAInstallButton: React.FC = () => {
           onClick={() => setShowGuide(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-zinc-900 border border-zinc-700 shadow-2xl overflow-hidden"
+            className="w-full max-w-md rounded-3xl bg-[#242424] border border-white/[0.08] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-800 bg-zinc-950/70">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.07] bg-[#1E1E1E]">
               <div className="flex items-center gap-3">
                 <img
                   src="/icon.svg"
                   alt="Spidey Jersey"
-                  className="w-9 h-9 rounded-lg shrink-0"
+                  className="w-10 h-10 rounded-xl shrink-0"
                 />
                 <div>
-                  <h3 className="text-sm font-black uppercase tracking-wide text-white">
+                  <h3 className="text-sm font-bold text-[#DEDEDE]">
                     Install Spidey Jersey
                   </h3>
-                  <p className="text-[11px] text-zinc-400">
+                  <p className="text-[11px] text-[#9A9A9A]">
                     Open in its own window with a shortcut
                   </p>
                 </div>
@@ -64,50 +64,51 @@ export const PWAInstallButton: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+                title="Close Install Instructions"
+                className="p-2 rounded-xl text-[#9A9A9A] hover:text-[#DEDEDE] hover:bg-[#353535] transition-colors cursor-pointer"
                 aria-label="Close install instructions"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
             </div>
 
-            <div className="p-5 space-y-4 text-sm text-zinc-300">
+            <div className="p-5 space-y-4 text-sm text-[#CCCCCC]">
               {isIOS ? (
                 <div className="space-y-2.5">
-                  <p className="font-semibold text-white flex items-center gap-2">
-                    <Share className="w-4 h-4 text-red-400" />
+                  <p className="font-semibold text-[#DEDEDE] flex items-center gap-2">
+                    <Share className="w-4 h-4 text-[#F25623]" strokeWidth={1.75} />
                     On iPhone / iPad (Safari):
                   </p>
-                  <ol className="list-decimal list-inside space-y-1.5 text-xs text-zinc-300 leading-relaxed">
-                    <li>Tap the <strong>Share</strong> button in Safari&apos;s toolbar.</li>
-                    <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
-                    <li>Tap <strong>Add</strong> to create the Spidey Jersey app icon.</li>
+                  <ol className="list-decimal list-inside space-y-1.5 text-xs text-[#BDBDBD] leading-relaxed">
+                    <li>Tap the <strong className="text-[#DEDEDE]">Share</strong> button in Safari&apos;s toolbar.</li>
+                    <li>Scroll down and tap <strong className="text-[#DEDEDE]">Add to Home Screen</strong>.</li>
+                    <li>Tap <strong className="text-[#DEDEDE]">Add</strong> to create the Spidey Jersey app icon.</li>
                   </ol>
                 </div>
               ) : (
                 <div className="space-y-3">
                   {isInIframe && (
-                    <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-xs text-amber-200 leading-relaxed">
+                    <div className="rounded-2xl bg-[#E8C468]/10 border border-[#E8C468]/25 px-3.5 py-2.5 text-xs text-[#E8C468] leading-relaxed">
                       You are viewing inside an embedded preview. Open the app URL directly in a normal Chrome tab first, then click <strong>Install App</strong>.
                     </div>
                   )}
 
                   <div className="space-y-1.5">
-                    <p className="font-semibold text-white flex items-center gap-2 text-xs uppercase tracking-wider">
-                      <MonitorSmartphone className="w-4 h-4 text-red-400" />
+                    <p className="font-semibold text-[#DEDEDE] flex items-center gap-2 text-xs">
+                      <MonitorSmartphone className="w-4 h-4 text-[#F25623]" strokeWidth={1.75} />
                       Chrome on Laptop / Desktop:
                     </p>
-                    <p className="text-xs text-zinc-300 leading-relaxed">
-                      Click the <strong>Install</strong> icon on the right side of Chrome&apos;s address bar, or open Chrome menu (<strong>⋮</strong>) → <strong>Cast, save, and share</strong> → <strong>Install Spidey Jersey...</strong>
+                    <p className="text-xs text-[#BDBDBD] leading-relaxed">
+                      Click the <strong className="text-[#DEDEDE]">Install</strong> icon on the right side of Chrome&apos;s address bar, or open Chrome menu (<strong>⋮</strong>) → <strong className="text-[#DEDEDE]">Cast, save, and share</strong> → <strong className="text-[#DEDEDE]">Install Spidey Jersey...</strong>
                     </p>
                   </div>
 
-                  <div className="space-y-1.5 pt-2 border-t border-zinc-800">
-                    <p className="font-semibold text-white text-xs uppercase tracking-wider">
+                  <div className="space-y-1.5 pt-3 border-t border-white/[0.06]">
+                    <p className="font-semibold text-[#DEDEDE] text-xs">
                       Chrome on Android Phone:
                     </p>
-                    <p className="text-xs text-zinc-300 leading-relaxed">
-                      Tap Chrome menu (<strong>⋮</strong>) at the top right and select <strong>Add to home screen</strong> → <strong>Install</strong>.
+                    <p className="text-xs text-[#BDBDBD] leading-relaxed">
+                      Tap Chrome menu (<strong>⋮</strong>) at the top right and select <strong className="text-[#DEDEDE]">Add to home screen</strong> → <strong className="text-[#DEDEDE]">Install</strong>.
                     </p>
                   </div>
                 </div>
@@ -116,7 +117,7 @@ export const PWAInstallButton: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowGuide(false)}
-                className="w-full py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                className="w-full py-2.5 rounded-2xl bg-[#F25623] hover:bg-[#FF6B3D] text-white text-xs font-semibold transition-all duration-200 cursor-pointer active:scale-[0.98]"
               >
                 Got it
               </button>

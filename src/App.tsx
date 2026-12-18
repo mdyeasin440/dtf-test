@@ -329,8 +329,14 @@ export default function App() {
     saveOrdersToD1(ordersToProcess);
   };
 
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
+  }, [activeTab]);
+
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-200 flex flex-col font-sans selection:bg-red-600 selection:text-white">
+    <div className="min-h-screen bg-[#171717] text-[#DEDEDE] flex flex-col font-sans selection:bg-[#F25623] selection:text-white">
       {/* Top Header & Navigation */}
       <Header
         activeTab={activeTab}
@@ -397,8 +403,8 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className={`border-t border-zinc-800 bg-zinc-900/80 px-6 text-center text-xs text-zinc-500 font-mono ${activeTab === 'canvas' ? 'py-2' : 'py-4'}`}>
-        <span>SPIDEY JERSEY DTF Print Automation System • {layoutSettings.rollWidthInches || 23.0} Inch Roll Engine • 300 DPI High Resolution Export</span>
+      <footer className={`border-t border-white/[0.06] bg-[#1D1D1D] px-6 text-center text-xs text-[#9E9E9E] ${activeTab === 'canvas' ? 'py-2' : 'py-4'}`}>
+        <span>Spidey Jersey DTF Print Automation · {layoutSettings.rollWidthInches || 23.0}" Roll Engine · 300 DPI High-Resolution Export</span>
       </footer>
     </div>
   );
