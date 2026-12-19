@@ -26,10 +26,12 @@ export function renderItemToCanvas(
     isSelected?: boolean;
     hasCollision?: boolean;
     hoveredHandle?: string | null;
+    screenZoomMode?: boolean;
   } = {}
 ) {
   const { preset } = item;
   const rotationDeg = item.rotation || 0;
+  const screenZoomMode = Boolean(options.screenZoomMode);
 
   // Real world dimensions in pixels
   const itemWPx = item.width * scale;
@@ -52,8 +54,13 @@ export function renderItemToCanvas(
   // Draw background border / collision box or cut mark box
   if (options.showCutLines) {
     ctx.strokeStyle = options.cutLineColor || '#38bdf8';
-    ctx.lineWidth = Math.max(1, 0.02 * scale);
-    ctx.setLineDash([4 * (scale / 20), 4 * (scale / 20)]);
+    ctx.lineWidth = screenZoomMode
+      ? Math.max(1, Math.min(1.6, 0.02 * scale))
+      : Math.max(1, 0.02 * scale);
+    const dashLen = screenZoomMode
+      ? Math.max(3, Math.min(7, 4 * (scale / 20)))
+      : 4 * (scale / 20);
+    ctx.setLineDash([dashLen, dashLen]);
     ctx.strokeRect(0, 0, itemWPx, itemHPx);
     ctx.setLineDash([]);
   }
@@ -62,16 +69,20 @@ export function renderItemToCanvas(
     ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
     ctx.fillRect(0, 0, itemWPx, itemHPx);
     ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = screenZoomMode ? 1.8 : 2;
     ctx.strokeRect(0, 0, itemWPx, itemHPx);
   } else if (options.isSelected) {
     // Adobe Illustrator style bounding box path line
     ctx.strokeStyle = '#06b6d4'; // Illustrator Cyan
-    ctx.lineWidth = Math.max(1.5, 0.035 * scale);
+    ctx.lineWidth = screenZoomMode
+      ? Math.max(1.25, Math.min(2.0, 0.035 * scale))
+      : Math.max(1.5, 0.035 * scale);
     ctx.strokeRect(-2, -2, itemWPx + 4, itemHPx + 4);
 
     // 8 Transform Handles: 4 corners + 4 edge midpoints
-    const handleSize = Math.max(7, scale * 0.13);
+    const handleSize = screenZoomMode
+      ? Math.max(7, Math.min(10, scale * 0.13))
+      : Math.max(7, scale * 0.13);
     const halfH = handleSize / 2;
     const midX = itemWPx / 2;
     const midY = itemHPx / 2;
@@ -134,8 +145,23 @@ export function renderItemToCanvas(
     }
   }
 
-  // Render text content
-  if (item.itemType === 'name') {
+  // Render text content: in interactive screenZoomMode, calibrate glyphs at a fixed
+  // 120 px/in reference scale and let the live Canvas transform rasterize true vectors
+  // sharply at any zoom (15%–3200%) with instant cache hits.
+  if (screenZoomMode) {
+    const refScale = 120;
+    const drawScaleRatio = scale / refScale;
+    const refWPx = item.width * refScale;
+    const refHPx = item.height * refScale;
+    ctx.save();
+    ctx.scale(drawScaleRatio, drawScaleRatio);
+    if (item.itemType === 'name') {
+      renderNameText(ctx, item.customerName, preset, refWPx, refHPx, refScale, item.letterCapHeightInches);
+    } else if (item.itemType === 'number') {
+      renderNumberText(ctx, item.number, preset, refWPx, refHPx, refScale);
+    }
+    ctx.restore();
+  } else if (item.itemType === 'name') {
     renderNameText(ctx, item.customerName, preset, itemWPx, itemHPx, scale, item.letterCapHeightInches);
   } else if (item.itemType === 'number') {
     renderNumberText(ctx, item.number, preset, itemWPx, itemHPx, scale);

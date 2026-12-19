@@ -318,6 +318,8 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
   } | null>(null);
 
   const [zoom, setZoom] = useState<number>(0.65); // Scale factor
+  const [zoomInput, setZoomInput] = useState<string>('65%');
+  const [isEditingZoom, setIsEditingZoom] = useState<boolean>(false);
   const [fontTick, setFontTick] = useState<number>(0);
 
   // Direct Inline Text Editing, Add New Item Modal & Pricing Rate Settings State
@@ -384,6 +386,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
   } | null>(null);
   const isSpacePressedRef = useRef<boolean>(false);
   const fitSheetToScreenRef = useRef<() => void>(() => {});
+  const drawViewportRef = useRef<() => void>(() => {});
   const spacePanSessionRef = useRef<{
     pointerId: number;
     startX: number;
@@ -685,13 +688,20 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     };
   }, [selectedItemIds, isAddModalOpen, isFullScreen, handleUndo, handleRedo, applyCanvasItemsWithHistory]);
 
+  const MIN_ZOOM = 0.15;
+  const MAX_ZOOM = 32.0; // Adobe Illustrator style 3200% maximum zoom
+  const ZOOM_STOPS = [0.15, 0.25, 0.3333, 0.5, 0.6667, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32];
+
   const PASTEBOARD_MARGIN_X = 10; // 10 inches left and right pasteboard workspace
   const PASTEBOARD_MARGIN_Y = 3;  // 3 inches top and bottom pasteboard workspace
 
   const pixelsPerInch = 20 * zoom; // Scale factor for screen display
   const rollWidthInches = layoutSettings.rollWidthInches || 23.0;
+  const totalRollHeightInches = metrics.totalRollLengthInches || 24.0;
   const workspaceWidthInches = rollWidthInches + PASTEBOARD_MARGIN_X * 2;
+  const workspaceHeightInches = totalRollHeightInches + PASTEBOARD_MARGIN_Y * 2;
   const canvasWidthPx = Math.round(workspaceWidthInches * pixelsPerInch);
+  const canvasHeightPx = Math.round(workspaceHeightInches * pixelsPerInch);
 
   const syncMobileScrollMetrics = useCallback(() => {
     const wrapper = scrollWrapperRef.current;
@@ -741,29 +751,66 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
   }, [rollWidthInches, centerSheetHorizontally]);
 
   const applyZoomAtViewportPoint = useCallback((nextZoomRaw: number, clientX?: number, clientY?: number) => {
-    const nextZoom = Math.max(0.15, Math.min(3.0, parseFloat(nextZoomRaw.toFixed(3))));
+    const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, parseFloat(nextZoomRaw.toFixed(4))));
     const prevZoom = zoomRef.current;
-    if (Math.abs(nextZoom - prevZoom) < 0.001) return;
+    if (Math.abs(nextZoom - prevZoom) < 0.0005) return;
 
-    const canvas = canvasRef.current;
+    const container = containerRef.current;
     const wrapper = scrollWrapperRef.current;
-    if (canvas && wrapper) {
+    if (container && wrapper) {
       const wRect = wrapper.getBoundingClientRect();
-      const cRect = canvas.getBoundingClientRect();
       const anchorX = clientX ?? wRect.left + wRect.width / 2;
       const anchorY = clientY ?? wRect.top + wRect.height / 2;
 
-      pendingCursorZoomRef.current = {
-        canvasX: (anchorX - cRect.left) / prevZoom,
-        canvasY: (anchorY - cRect.top) / prevZoom,
-        clientX: anchorX,
-        clientY: anchorY,
-      };
+      // Preserve the original DOM anchor if multiple wheel ticks fire before React commits
+      if (!pendingCursorZoomRef.current) {
+        const cRect = container.getBoundingClientRect();
+        pendingCursorZoomRef.current = {
+          canvasX: (anchorX - cRect.left) / prevZoom,
+          canvasY: (anchorY - cRect.top) / prevZoom,
+          clientX: anchorX,
+          clientY: anchorY,
+        };
+      } else {
+        pendingCursorZoomRef.current.clientX = anchorX;
+        pendingCursorZoomRef.current.clientY = anchorY;
+      }
     }
 
     zoomRef.current = nextZoom;
     setZoom(nextZoom);
   }, []);
+
+  const stepZoomIn = useCallback(() => {
+    const cur = zoomRef.current;
+    const next = ZOOM_STOPS.find((s) => s > cur + 0.005) ?? MAX_ZOOM;
+    applyZoomAtViewportPoint(next);
+  }, [applyZoomAtViewportPoint]);
+
+  const stepZoomOut = useCallback(() => {
+    const cur = zoomRef.current;
+    const prev = [...ZOOM_STOPS].reverse().find((s) => s < cur - 0.005) ?? MIN_ZOOM;
+    applyZoomAtViewportPoint(prev);
+  }, [applyZoomAtViewportPoint]);
+
+  const commitZoomInput = useCallback((rawValue?: string) => {
+    const text = (rawValue ?? zoomInput).replace(/[^0-9.]/g, '');
+    const parsed = parseFloat(text);
+    if (!Number.isNaN(parsed) && parsed > 0) {
+      const clampedPct = Math.max(MIN_ZOOM * 100, Math.min(MAX_ZOOM * 100, parsed));
+      applyZoomAtViewportPoint(clampedPct / 100);
+      setZoomInput(`${Math.round(clampedPct)}%`);
+    } else {
+      setZoomInput(`${Math.round(zoomRef.current * 100)}%`);
+    }
+    setIsEditingZoom(false);
+  }, [zoomInput, applyZoomAtViewportPoint]);
+
+  useEffect(() => {
+    if (!isEditingZoom) {
+      setZoomInput(`${Math.round(zoom * 100)}%`);
+    }
+  }, [zoom, isEditingZoom]);
 
   const fitSheetToScreen = useCallback(() => {
     const wrapper = scrollWrapperRef.current;
@@ -781,7 +828,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     const heightFit = availH / ((totalHeightInches + 1.5) * 20);
     const rawIdeal =
       totalHeightInches <= rollWidthInches * 1.85 ? Math.min(widthFit, heightFit) : widthFit;
-    const idealZoom = parseFloat(Math.max(0.15, Math.min(2.5, rawIdeal)).toFixed(2));
+    const idealZoom = parseFloat(Math.max(MIN_ZOOM, Math.min(2.5, rawIdeal)).toFixed(2));
 
     pendingCursorZoomRef.current = null;
     pendingPinchScrollRef.current = null;
@@ -795,6 +842,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
           const ppi = 20 * idealZoom;
           scrollWrapperRef.current.scrollTop = Math.max(0, PASTEBOARD_MARGIN_Y * ppi - 24);
           syncMobileScrollMetrics();
+          drawViewportRef.current();
         }
       }, 40);
     });
@@ -811,7 +859,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
         e.preventDefault();
         e.stopPropagation();
         const clampedDelta = Math.max(-240, Math.min(240, e.deltaY));
-        const zoomFactor = Math.exp(-clampedDelta * 0.0022);
+        const zoomFactor = Math.exp(-clampedDelta * 0.0021);
         applyZoomAtViewportPoint(zoomRef.current * zoomFactor, e.clientX, e.clientY);
       }
     };
@@ -839,14 +887,14 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     }
   }, [fitSheetForMobile]);
 
-  // Apply anchored scroll offset synchronously right after cursor zoom or pinch zoom updates canvas dimensions
+  // Apply anchored scroll offset synchronously right after cursor zoom or pinch zoom updates virtual workspace dimensions
   useLayoutEffect(() => {
     const wrapper = scrollWrapperRef.current;
-    const canvas = canvasRef.current;
-    if (wrapper && canvas && pendingCursorZoomRef.current) {
+    const container = containerRef.current;
+    if (wrapper && container && pendingCursorZoomRef.current) {
       const anchor = pendingCursorZoomRef.current;
       pendingCursorZoomRef.current = null;
-      const cRect = canvas.getBoundingClientRect();
+      const cRect = container.getBoundingClientRect();
       const newScreenX = cRect.left + anchor.canvasX * zoom;
       const newScreenY = cRect.top + anchor.canvasY * zoom;
       wrapper.scrollLeft = Math.max(0, wrapper.scrollLeft + (newScreenX - anchor.clientX));
@@ -857,6 +905,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
       pendingPinchScrollRef.current = null;
     }
     syncMobileScrollMetrics();
+    drawViewportRef.current();
   }, [zoom, metrics.totalRollLengthInches, canvasItems.length, isFullScreen, isRightPanelOpen, syncMobileScrollMetrics]);
 
   // Detect collisions
@@ -898,52 +947,99 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     });
   }, [canvasItems, layoutSettings, orders.length, rollWidthInches, setMetrics]);
 
-  // Main Canvas Render Loop (Illustrator Style Pasteboard Workspace)
-  useEffect(() => {
+  // Viewport-Virtualized Main Canvas Renderer (Sharp vectors & constant VRAM up to 3200% zoom)
+  const drawCanvasViewport = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const container = containerRef.current;
+    const wrapper = scrollWrapperRef.current;
+    if (!canvas || !container || !wrapper) return;
 
-    const totalHeightInches = metrics.totalRollLengthInches || 24.0;
-    const workspaceHeightInches = totalHeightInches + PASTEBOARD_MARGIN_Y * 2;
-    const canvasHeightPx = Math.round(workspaceHeightInches * pixelsPerInch);
+    const totalHeightInches = totalRollHeightInches;
+    const wRect = wrapper.getBoundingClientRect();
+    const cRect = container.getBoundingClientRect();
 
-    canvas.width = canvasWidthPx;
-    canvas.height = canvasHeightPx;
+    // Exact visible intersection between the virtual workspace container and scroll viewport
+    const rawLeft = Math.max(0, wRect.left - cRect.left);
+    const rawTop = Math.max(0, wRect.top - cRect.top);
+    const viewLeft = Math.max(0, Math.min(Math.max(0, canvasWidthPx - 1), Math.floor(rawLeft)));
+    const viewTop = Math.max(0, Math.min(Math.max(0, canvasHeightPx - 1), Math.floor(rawTop)));
+    const visW = Math.max(
+      1,
+      Math.min(
+        Math.max(1, canvasWidthPx - viewLeft),
+        Math.ceil(wRect.right - Math.max(wRect.left, cRect.left)) + 2
+      )
+    );
+    const visH = Math.max(
+      1,
+      Math.min(
+        Math.max(1, canvasHeightPx - viewTop),
+        Math.ceil(wRect.bottom - Math.max(wRect.top, cRect.top)) + 2
+      )
+    );
+
+    const dpr = Math.min(2.5, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+    const bufW = Math.max(1, Math.round(visW * dpr));
+    const bufH = Math.max(1, Math.round(visH * dpr));
+
+    canvas.style.left = `${viewLeft}px`;
+    canvas.style.top = `${viewTop}px`;
+    canvas.style.width = `${visW}px`;
+    canvas.style.height = `${visH}px`;
+
+    if (canvas.width !== bufW || canvas.height !== bufH) {
+      canvas.width = bufW;
+      canvas.height = bufH;
+    }
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // 1. Fill entire workspace with soft studio charcoal (#1E1E1E)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.translate(-viewLeft, -viewTop);
+
+    // 1. Fill visible workspace slice with soft studio charcoal (#1E1E1E)
     ctx.fillStyle = '#1E1E1E';
-    ctx.fillRect(0, 0, canvasWidthPx, canvasHeightPx);
+    ctx.fillRect(viewLeft, viewTop, visW, visH);
 
     // Left & Right Pasteboard text watermark labels
-    ctx.save();
-    ctx.fillStyle = 'rgba(222, 222, 222, 0.16)';
-    ctx.font = `700 ${Math.max(8, Math.round(9 * Math.min(1.15, zoom)))}px "JetBrains Mono", monospace`;
-    ctx.textAlign = 'center';
+    if (viewTop < 48) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(222, 222, 222, 0.16)';
+      ctx.font = `700 ${Math.max(8, Math.round(9 * Math.min(1.15, zoom)))}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
 
-    const leftPasteboardCenterPx = (PASTEBOARD_MARGIN_X / 2) * pixelsPerInch;
-    const rightPasteboardCenterPx = (PASTEBOARD_MARGIN_X + rollWidthInches + PASTEBOARD_MARGIN_X / 2) * pixelsPerInch;
+      const leftPasteboardCenterPx = (PASTEBOARD_MARGIN_X / 2) * pixelsPerInch;
+      const rightPasteboardCenterPx = (PASTEBOARD_MARGIN_X + rollWidthInches + PASTEBOARD_MARGIN_X / 2) * pixelsPerInch;
 
-    ctx.fillText('PARKED PASTEBOARD', leftPasteboardCenterPx, 22);
-    ctx.fillText('PARKED PASTEBOARD', rightPasteboardCenterPx, 22);
-    ctx.restore();
+      ctx.fillText('PARKED PASTEBOARD', leftPasteboardCenterPx, 22);
+      ctx.fillText('PARKED PASTEBOARD', rightPasteboardCenterPx, 22);
+      ctx.restore();
+    }
 
-    // 2. Draw Active Printable Sheet Artboard
+    // 2. Draw Active Printable Sheet Artboard (skip expensive shadow when zoomed deep inside)
     const artboardXPx = PASTEBOARD_MARGIN_X * pixelsPerInch;
     const artboardYPx = PASTEBOARD_MARGIN_Y * pixelsPerInch;
     const artboardWPx = rollWidthInches * pixelsPerInch;
     const artboardHPx = totalHeightInches * pixelsPerInch;
 
-    // Artboard Drop Shadow
-    ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-    ctx.shadowBlur = 28;
-    ctx.shadowOffsetY = 10;
-    ctx.fillStyle = '#565656';
-    ctx.fillRect(artboardXPx, artboardYPx, artboardWPx, artboardHPx);
-    ctx.restore();
+    const abLeft = Math.max(viewLeft, artboardXPx);
+    const abTop = Math.max(viewTop, artboardYPx);
+    const abRight = Math.min(viewLeft + visW, artboardXPx + artboardWPx);
+    const abBottom = Math.min(viewTop + visH, artboardYPx + artboardHPx);
+
+    if (artboardWPx < 8000 && artboardHPx < 8000) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = 28;
+      ctx.shadowOffsetY = 10;
+      ctx.fillStyle = '#565656';
+      ctx.fillRect(artboardXPx, artboardYPx, artboardWPx, artboardHPx);
+      ctx.restore();
+    } else if (abRight > abLeft && abBottom > abTop) {
+      ctx.fillStyle = '#565656';
+      ctx.fillRect(abLeft, abTop, abRight - abLeft, abBottom - abTop);
+    }
 
     // Outer Artboard Printable Sheet Edge Border (#F25623)
     ctx.strokeStyle = '#F25623';
@@ -951,23 +1047,45 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     ctx.strokeRect(artboardXPx, artboardYPx, artboardWPx, artboardHPx);
 
     // Artboard Sheet Title Badge (rounded top pill tab)
-    ctx.save();
-    ctx.fillStyle = '#F25623';
-    ctx.beginPath();
-    ctx.roundRect(artboardXPx, artboardYPx - 22, 208, 22, [8, 8, 0, 0]);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 10px "JetBrains Mono", monospace';
-    ctx.fillText(`${rollWidthInches.toFixed(1)}" ACTIVE PRINT SHEET`, artboardXPx + 10, artboardYPx - 7);
-    ctx.restore();
+    if (
+      artboardXPx + 208 >= viewLeft &&
+      artboardXPx <= viewLeft + visW &&
+      artboardYPx >= viewTop &&
+      artboardYPx - 24 <= viewTop + visH
+    ) {
+      ctx.save();
+      ctx.fillStyle = '#F25623';
+      ctx.beginPath();
+      ctx.roundRect(artboardXPx, artboardYPx - 22, 208, 22, [8, 8, 0, 0]);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 10px "JetBrains Mono", monospace';
+      ctx.fillText(`${rollWidthInches.toFixed(1)}" ACTIVE PRINT SHEET`, artboardXPx + 10, artboardYPx - 7);
+      ctx.restore();
+    }
 
-    // 3. Render Canvas Items inside Artboard coordinate system
+    // 3. Render visible Canvas Items inside Artboard coordinate system (culled for 60fps at 3200%)
+    const viewLeftIn = viewLeft / pixelsPerInch - PASTEBOARD_MARGIN_X;
+    const viewRightIn = (viewLeft + visW) / pixelsPerInch - PASTEBOARD_MARGIN_X;
+    const viewTopIn = viewTop / pixelsPerInch - PASTEBOARD_MARGIN_Y;
+    const viewBottomIn = (viewTop + visH) / pixelsPerInch - PASTEBOARD_MARGIN_Y;
+    const cullPadIn = 1.0;
+
     ctx.save();
     ctx.translate(artboardXPx, artboardYPx);
 
     canvasItems.forEach((item) => {
-      // Check if item is parked on the pasteboard outside active printable sheet
       const itemBBox = getItemBoundingBox(item);
+      if (
+        itemBBox.x + itemBBox.width < viewLeftIn - cullPadIn ||
+        itemBBox.x > viewRightIn + cullPadIn ||
+        itemBBox.y + itemBBox.height < viewTopIn - cullPadIn ||
+        itemBBox.y > viewBottomIn + cullPadIn
+      ) {
+        return;
+      }
+
+      // Check if item is parked on the pasteboard outside active printable sheet
       const isOutside = itemBBox.x < 0 || itemBBox.x + itemBBox.width > rollWidthInches || itemBBox.y < 0;
 
       renderItemToCanvas(ctx, item, pixelsPerInch, {
@@ -976,6 +1094,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
         isSelected: selectedItemIds.includes(item.id),
         hasCollision: collisionsMap.has(item.id),
         hoveredHandle: selectedItemIds.length === 1 && selectedItemIds.includes(item.id) ? hoveredHandle : null,
+        screenZoomMode: true,
       });
 
       // Render Soft Amber Parked Tag for Pasteboard items
@@ -1010,11 +1129,11 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
         ctx.save();
         ctx.strokeStyle = '#06b6d4';
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.8;
         ctx.setLineDash([6, 3]);
         ctx.strokeRect(gx - 4, gy - 4, gw + 8, gh + 8);
 
-        const handleSize = Math.max(8, pixelsPerInch * 0.15);
+        const handleSize = Math.max(8, Math.min(11, pixelsPerInch * 0.15));
         const halfH = handleSize / 2;
 
         const handles: { id: string; x: number; y: number }[] = [
@@ -1084,14 +1203,35 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
     ctx.restore();
   }, [
     canvasItems,
+    canvasWidthPx,
+    canvasHeightPx,
+    collisionsMap,
+    hoveredHandle,
+    layoutSettings,
+    pixelsPerInch,
+    rollWidthInches,
     selectedItemIds,
     selectionBox,
-    pixelsPerInch,
-    layoutSettings,
-    metrics.totalRollLengthInches,
-    fontTick,
-    hoveredHandle,
+    totalRollHeightInches,
+    zoom,
   ]);
+  drawViewportRef.current = drawCanvasViewport;
+
+  useEffect(() => {
+    drawCanvasViewport();
+  }, [drawCanvasViewport, fontTick]);
+
+  // Redraw visible slice when scroll container resizes (panel toggle, fullscreen, window resize)
+  useEffect(() => {
+    const wrapper = scrollWrapperRef.current;
+    if (!wrapper || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      syncMobileScrollMetrics();
+      drawViewportRef.current();
+    });
+    ro.observe(wrapper);
+    return () => ro.disconnect();
+  }, [syncMobileScrollMetrics]);
 
   // Helper to check if click/touch hit an 8-direction handle or edge boundary path
   const getHitResizeHandle = (
@@ -1307,7 +1447,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
       if (e.button !== 0) return;
     }
 
-    const rect = canvas.getBoundingClientRect();
+    const rect = (containerRef.current || canvas).getBoundingClientRect();
     const clickX = (e.clientX - rect.left) / pixelsPerInch - PASTEBOARD_MARGIN_X;
     const clickY = (e.clientY - rect.top) / pixelsPerInch - PASTEBOARD_MARGIN_Y;
 
@@ -1487,11 +1627,11 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
         const curMidX = (pts[0].clientX + pts[1].clientX) / 2;
         const curMidY = (pts[0].clientY + pts[1].clientY) / 2;
 
-        const scaleFactor = Math.max(0.2, Math.min(5.0, curDist / pinchStateRef.current.startDist));
+        const scaleFactor = Math.max(0.2, Math.min(8.0, curDist / pinchStateRef.current.startDist));
         const prevZoom = zoomRef.current;
         const nextZoom = Math.max(
-          0.15,
-          Math.min(3.0, parseFloat((pinchStateRef.current.startZoom * scaleFactor).toFixed(3)))
+          MIN_ZOOM,
+          Math.min(MAX_ZOOM, parseFloat((pinchStateRef.current.startZoom * scaleFactor).toFixed(4)))
         );
 
         const panDx = curMidX - pinchStateRef.current.lastMidX;
@@ -1499,14 +1639,19 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
         const wrapper = scrollWrapperRef.current;
         if (wrapper) {
-          if (Math.abs(nextZoom - prevZoom) >= 0.002) {
-            const cRect = canvas.getBoundingClientRect();
-            pendingCursorZoomRef.current = {
-              canvasX: (pinchStateRef.current.lastMidX - cRect.left) / prevZoom,
-              canvasY: (pinchStateRef.current.lastMidY - cRect.top) / prevZoom,
-              clientX: curMidX,
-              clientY: curMidY,
-            };
+          if (Math.abs(nextZoom - prevZoom) >= 0.001) {
+            if (!pendingCursorZoomRef.current) {
+              const cRect = (containerRef.current || canvas).getBoundingClientRect();
+              pendingCursorZoomRef.current = {
+                canvasX: (pinchStateRef.current.lastMidX - cRect.left) / prevZoom,
+                canvasY: (pinchStateRef.current.lastMidY - cRect.top) / prevZoom,
+                clientX: curMidX,
+                clientY: curMidY,
+              };
+            } else {
+              pendingCursorZoomRef.current.clientX = curMidX;
+              pendingCursorZoomRef.current.clientY = curMidY;
+            }
             zoomRef.current = nextZoom;
             setZoom(nextZoom);
           } else {
@@ -1536,7 +1681,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
       }
     }
 
-    const rect = canvas.getBoundingClientRect();
+    const rect = (containerRef.current || canvas).getBoundingClientRect();
     const mouseX = (e.clientX - rect.left) / pixelsPerInch - PASTEBOARD_MARGIN_X;
     const mouseY = (e.clientY - rect.top) / pixelsPerInch - PASTEBOARD_MARGIN_Y;
 
@@ -3672,20 +3817,46 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             <div className="flex items-center gap-1 bg-[#1B1B1B] px-1.5 py-1 rounded-xl border border-white/[0.06]">
               <button
                 type="button"
-                onClick={() => applyZoomAtViewportPoint(zoomRef.current - 0.15)}
-                className="p-1 text-[#9E9E9E] hover:text-white rounded-lg hover:bg-[#353535] cursor-pointer"
-                title="Zoom Out"
+                onClick={stepZoomOut}
+                disabled={zoom <= MIN_ZOOM + 0.001}
+                className="p-1 text-[#9E9E9E] hover:text-white disabled:opacity-35 disabled:cursor-not-allowed rounded-lg hover:bg-[#353535] cursor-pointer"
+                title="Zoom Out (Ctrl/Alt+Scroll)"
               >
                 <ZoomOut className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
-              <span className="text-[11px] font-mono text-[#DEDEDE] px-1.5 min-w-[40px] text-center">
-                {Math.round(zoom * 100)}%
-              </span>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={zoomInput}
+                aria-label="Canvas zoom percentage"
+                onFocus={(e) => {
+                  setIsEditingZoom(true);
+                  setZoomInput(String(Math.round(zoomRef.current * 100)));
+                  requestAnimationFrame(() => e.target.select());
+                }}
+                onChange={(e) => setZoomInput(e.target.value)}
+                onBlur={() => commitZoomInput()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitZoomInput();
+                    (e.target as HTMLInputElement).blur();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setZoomInput(`${Math.round(zoomRef.current * 100)}%`);
+                    setIsEditingZoom(false);
+                    (e.target as HTMLInputElement).blur();
+                  }
+                }}
+                title="Type zoom percentage (15–3200%) and press Enter"
+                className="w-[54px] text-[11px] font-mono text-[#DEDEDE] bg-transparent hover:bg-[#2A2A2A] focus:bg-[#2A2A2A] focus:outline-none focus:ring-1 focus:ring-[#F25623]/60 rounded-md px-1 py-0.5 text-center tabular-nums"
+              />
               <button
                 type="button"
-                onClick={() => applyZoomAtViewportPoint(zoomRef.current + 0.15)}
-                className="p-1 text-[#9E9E9E] hover:text-white rounded-lg hover:bg-[#353535] cursor-pointer"
-                title="Zoom In"
+                onClick={stepZoomIn}
+                disabled={zoom >= MAX_ZOOM - 0.001}
+                className="p-1 text-[#9E9E9E] hover:text-white disabled:opacity-35 disabled:cursor-not-allowed rounded-lg hover:bg-[#353535] cursor-pointer"
+                title="Zoom In (up to 3200%)"
               >
                 <ZoomIn className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
@@ -3906,20 +4077,46 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
             <div className="flex items-center gap-1 bg-[#1B1B1B] px-1.5 py-1 rounded-xl border border-white/[0.06]">
               <button
                 type="button"
-                onClick={() => applyZoomAtViewportPoint(zoomRef.current - 0.15)}
-                className="p-1 text-[#9E9E9E] hover:text-white rounded-lg hover:bg-[#353535] cursor-pointer"
-                title="Zoom Out (Ctrl+Scroll)"
+                onClick={stepZoomOut}
+                disabled={zoom <= MIN_ZOOM + 0.001}
+                className="p-1 text-[#9E9E9E] hover:text-white disabled:opacity-35 disabled:cursor-not-allowed rounded-lg hover:bg-[#353535] cursor-pointer"
+                title="Zoom Out (Ctrl/Alt+Scroll)"
               >
                 <ZoomOut className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
-              <span className="text-[11px] font-mono text-[#DEDEDE] px-1 min-w-[38px] text-center">
-                {Math.round(zoom * 100)}%
-              </span>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={zoomInput}
+                aria-label="Canvas zoom percentage"
+                onFocus={(e) => {
+                  setIsEditingZoom(true);
+                  setZoomInput(String(Math.round(zoomRef.current * 100)));
+                  requestAnimationFrame(() => e.target.select());
+                }}
+                onChange={(e) => setZoomInput(e.target.value)}
+                onBlur={() => commitZoomInput()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitZoomInput();
+                    (e.target as HTMLInputElement).blur();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setZoomInput(`${Math.round(zoomRef.current * 100)}%`);
+                    setIsEditingZoom(false);
+                    (e.target as HTMLInputElement).blur();
+                  }
+                }}
+                title="Type zoom percentage (15–3200%) and press Enter"
+                className="w-[54px] text-[11px] font-mono text-[#DEDEDE] bg-transparent hover:bg-[#2A2A2A] focus:bg-[#2A2A2A] focus:outline-none focus:ring-1 focus:ring-[#F25623]/60 rounded-md px-1 py-0.5 text-center tabular-nums"
+              />
               <button
                 type="button"
-                onClick={() => applyZoomAtViewportPoint(zoomRef.current + 0.15)}
-                className="p-1 text-[#9E9E9E] hover:text-white rounded-lg hover:bg-[#353535] cursor-pointer"
-                title="Zoom In (Ctrl+Scroll)"
+                onClick={stepZoomIn}
+                disabled={zoom >= MAX_ZOOM - 0.001}
+                className="p-1 text-[#9E9E9E] hover:text-white disabled:opacity-35 disabled:cursor-not-allowed rounded-lg hover:bg-[#353535] cursor-pointer"
+                title="Zoom In (up to 3200%)"
               >
                 <ZoomIn className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
@@ -4121,7 +4318,10 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
           <div className={`flex w-full items-stretch gap-1.5 lg:block ${isFullScreen ? 'flex-1 min-h-0 flex flex-col' : ''}`}>
             <div
               ref={scrollWrapperRef}
-              onScroll={syncMobileScrollMetrics}
+              onScroll={() => {
+                syncMobileScrollMetrics();
+                drawViewportRef.current();
+              }}
               className={`flex-1 min-w-0 overflow-auto flex flex-col items-start rounded-2xl ${
                 isFullScreen
                   ? 'h-full min-h-0'
@@ -4162,8 +4362,8 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
 
               <div
                 ref={containerRef}
-                className="relative border border-white/[0.08] rounded-2xl overflow-hidden shadow-2xl bg-[#1E1E1E] shrink-0 mx-auto"
-                style={{ width: `${canvasWidthPx}px` }}
+                className="relative border border-white/[0.08] rounded-2xl shadow-2xl bg-[#1E1E1E] shrink-0 mx-auto"
+                style={{ width: `${canvasWidthPx}px`, height: `${canvasHeightPx}px` }}
               >
                 <canvas
                   ref={canvasRef}
@@ -4181,7 +4381,7 @@ export const CanvasEngine: React.FC<CanvasEngineProps> = ({
                     touchAction: touchMode === 'pan' ? 'pan-x pan-y' : 'none',
                     cursor: isSpacePanning ? 'grabbing' : isSpacePressed ? 'grab' : undefined,
                   }}
-                  className="block select-none"
+                  className="block absolute select-none"
                 />
               </div>
             </div>
