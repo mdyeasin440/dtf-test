@@ -744,10 +744,12 @@ interface XColumnSpan {
 
 const curvedGlyphMeasureCanvas =
   typeof document !== 'undefined' ? document.createElement('canvas') : null;
+const curvedGlyphOBBCache = new Map<string, GlyphOBB[]>();
 
 /**
  * Builds local-coordinate oriented glyph bounding boxes (in inches relative to item top-left)
  * for a curved/arched name, matching canvasRenderer & textMeasurement geometry.
+ * Cached so nesting, dragging, and collision detection run instantaneously.
  */
 function getCurvedGlyphOBBs(
   name: string,
@@ -778,6 +780,24 @@ function getCurvedGlyphOBBs(
       : typeof preset?.arcAmount === 'number'
       ? preset.arcAmount
       : 24;
+
+  const fontNameKey = preset?.fontFamily || 'Oswald';
+  const strokeKey = typeof preset?.strokeWidth === 'number' ? preset.strokeWidth : 0;
+  const allAssetsLoaded =
+    !hasLetterAssets ||
+    tokens.every((c) => {
+      if (c === ' ' || !letterAssets[c]) return true;
+      const img = getLoadedImage(letterAssets[c]);
+      return Boolean(img && img.complete && img.naturalWidth > 0);
+    });
+  const assetSig = hasLetterAssets
+    ? tokens.map((c) => (letterAssets[c] ? letterAssets[c].slice(0, 20) : c)).join(',')
+    : '';
+  const obbCacheKey = `${cleanText}|${fontNameKey}|${strokeKey}|${userSpacing}|${arcDegrees}|${refCapH.toFixed(3)}|${itemWidth.toFixed(2)}x${itemHeight.toFixed(2)}|${assetSig}`;
+  if (allAssetsLoaded) {
+    const cachedObbs = curvedGlyphOBBCache.get(obbCacheKey);
+    if (cachedObbs) return cachedObbs;
+  }
 
   let activeTokens = tokens;
   const charWidthsPx: number[] = [];
@@ -917,6 +937,11 @@ function getCurvedGlyphOBBs(
       corners,
     });
   });
+
+  if (allAssetsLoaded) {
+    if (curvedGlyphOBBCache.size > 400) curvedGlyphOBBCache.clear();
+    curvedGlyphOBBCache.set(obbCacheKey, obbs);
+  }
 
   return obbs;
 }
@@ -2116,42 +2141,8 @@ export function generateAutoNestingLayout(
       }
     }
 
-    // Check if the last number shelf row left a generous right-side vertical pocket
-    // where a fitting curved or straight name (rotated 90°) OR small chest numbers can tuck cleanly
-    // (like RONALDO rotated 90° next to 7 7 7 2 4 in reference screenshot)
-    if (shelfHeight >= 7.0 && maxAllowedRowWidth - currentX >= 3.5) {
-      const pocketX = currentX;
-      const pocketY = currentY;
-      const pocketW = maxAllowedRowWidth - pocketX;
-      const pocketH = shelfHeight;
-
-      // Try fitting a curved name rotated 90° that fits inside this number row end pocket
-      const cIdx = curvedTextBlocks.findIndex(
-        (cb) => cb.h <= pocketW && cb.w <= pocketH
-      );
-      if (cIdx !== -1 && !hasBoxOverlap(canvasItems, pocketX, pocketY, curvedTextBlocks[cIdx].h, curvedTextBlocks[cIdx].w, margin * 0.85)) {
-        const cb = curvedTextBlocks.splice(cIdx, 1)[0];
-        const coords = itemCoordsForAABBTopLeft(pocketX, pocketY, cb.w, cb.h, 90);
-        canvasItems.push({
-          id: cb.id,
-          orderId: cb.orderId,
-          itemType: 'name',
-          customerName: cb.customerName,
-          number: cb.number,
-          designCode: cb.designCode,
-          preset: cb.preset,
-          x: coords.x,
-          y: coords.y,
-          width: parseFloat(cb.w.toFixed(2)),
-          height: parseFloat(cb.h.toFixed(2)),
-          letterCapHeightInches: cb.capH,
-          rotation: 90,
-          zIndex: zCounter++,
-          garmentSize: cb.garmentSize,
-        });
-        currentX += cb.h + margin;
-      }
-    }
+    // Note: Curved (arc) names are intentionally kept out of the number-row pocket
+    // so they remain upright (0°) and preserve their Bulk Orders sequence in the curved names section.
 
     // Also try filling any leftover horizontal/vertical chest number gaps along number rows if any
     let numMaxY = numberSectionStartY;
@@ -2167,280 +2158,518 @@ export function generateAutoNestingLayout(
   }
 
   // ============================================================================
-  // 3. IMPROVED ROUND (CURVED) NAME LAYOUT: ARCH CONTOUR VERTICAL NESTING + CENTERED BALANCE
+  // 3. TRUE-SHAPE CURVED (ARC) NAME AUTO-NESTING:
+  //    - Keeps Bulk Orders order & upright (0°) orientation
+  //    - Honors the selected Cut Gap (default 0.05")
+  //    - Uses exact oriented glyph OBBs & arch contours (never rectangular boxes)
+  //    - Packs tightly in tidy rows, tucking arches vertically & curved ends horizontally
+  //    - Evaluates strict-order vs small-lookahead plans and picks shortest neat layout
   // ============================================================================
   if (curvedTextBlocks.length > 0) {
-    const curvedHorizGap = Math.max(0.10, margin);
-    const curvedVertGap = safeCutGap;
-    const maxAllowedX = rollWidth - margin;
+    const requestedGap =
+      typeof settings.marginInches === 'number' && Number.isFinite(settings.marginInches)
+        ? settings.marginInches
+        : 0.05;
+    const curvedCutGap = Math.max(0.05, requestedGap);
+    const curvedEdgeX = Math.max(0.05, Math.min(margin, curvedCutGap));
+    const maxAllowedX = rollWidth - curvedEdgeX;
+    const curvedSectionStartY = currentY;
 
-    interface CurvedRow {
-      items: { block: UnpackedBlock; w: number; h: number }[];
-      height: number;
-      sumW: number;
+    interface CurvedShapeSpec {
+      block: UnpackedBlock;
+      origIdx: number;
+      w: number;
+      h: number;
+      obbs: GlyphOBB[];
     }
 
-    // Helper: pack list of curved blocks into rows for a given usable horizontal width
-    const packCurvedIntoRows = (blocks: UnpackedBlock[], usableW: number): CurvedRow[] => {
-      const remPool = [...blocks];
-      const rows: CurvedRow[] = [];
+    interface PlacedCurvedItem {
+      spec: CurvedShapeSpec;
+      x: number;
+      y: number;
+      rowIndex: number;
+      colIndex: number;
+    }
 
-      while (remPool.length > 0) {
-        const rowItems: { block: UnpackedBlock; w: number; h: number }[] = [];
-        let rowW = 0;
-        let rowH = 0;
+    interface CurvedLayoutPlan {
+      placed: PlacedCurvedItem[];
+      totalHeight: number;
+      maxBottomY: number;
+      orderDisplacement: number;
+      maxSingleDisplacement: number;
+      avgDisplacement: number;
+      label: string;
+    }
 
-        const first = remPool.shift()!;
-        rowItems.push({ block: first, w: first.w, h: first.h });
-        rowW = first.w;
-        rowH = first.h;
+    // Precompute exact oriented glyph OBBs once per curved name
+    const curvedSpecs: CurvedShapeSpec[] = curvedTextBlocks.map((block, origIdx) => ({
+      block,
+      origIdx,
+      w: block.w,
+      h: block.h,
+      obbs: getCurvedGlyphOBBs(block.customerName, block.preset, block.w, block.h, block.capH),
+    }));
 
-        while (remPool.length > 0) {
-          const remSpace = usableW - rowW - curvedHorizGap;
-          if (remSpace <= 0) break;
+    // Exact 2D SAT glyph-to-glyph collision test with AABB fast reject
+    const doesSpecCollideAt = (
+      a: CurvedShapeSpec,
+      ax: number,
+      ay: number,
+      b: CurvedShapeSpec,
+      bx: number,
+      by: number,
+      pad: number
+    ): boolean => {
+      if (
+        ax + a.w + pad <= bx ||
+        bx + b.w + pad <= ax ||
+        ay + a.h + pad <= by ||
+        by + b.h + pad <= ay
+      ) {
+        return false;
+      }
+      if (a.obbs.length === 0 || b.obbs.length === 0) {
+        return true;
+      }
+      for (const ga of a.obbs) {
+        for (const gb of b.obbs) {
+          if (doGlyphOBBsOverlap(ga, gb, ax, ay, bx, by, pad)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    };
 
-          if (remPool[0].w <= remSpace) {
-            const nxt = remPool.shift()!;
-            rowItems.push({ block: nxt, w: nxt.w, h: nxt.h });
-            rowW += curvedHorizGap + nxt.w;
-            if (nxt.h > rowH) rowH = nxt.h;
-          } else {
-            const lookIdx = remPool.findIndex((b) => b.w <= remSpace);
-            if (lookIdx !== -1) {
-              const nxt = remPool.splice(lookIdx, 1)[0];
-              rowItems.push({ block: nxt, w: nxt.w, h: nxt.h });
-              rowW += curvedHorizGap + nxt.w;
-              if (nxt.h > rowH) rowH = nxt.h;
+    const collidesWithAnyPlaced = (
+      cand: CurvedShapeSpec,
+      cx: number,
+      cy: number,
+      placed: PlacedCurvedItem[],
+      pad: number,
+      skipIdx: number = -1
+    ): boolean => {
+      for (let i = 0; i < placed.length; i++) {
+        if (i === skipIdx) continue;
+        const p = placed[i];
+        if (doesSpecCollideAt(cand, cx, cy, p.spec, p.x, p.y, pad)) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    // Bounded exact vertical solver: finds smallest non-colliding Y >= minY at fixed cx
+    // using real curved glyph OBBs so arches nest closely and curved ends can interlock.
+    const findTightestLegalYAtX = (
+      cand: CurvedShapeSpec,
+      cx: number,
+      minY: number,
+      placed: PlacedCurvedItem[],
+      pad: number,
+      skipIdx: number = -1,
+      maxAllowedY: number = Infinity
+    ): number | null => {
+      const nearby: PlacedCurvedItem[] = [];
+      let maxNearbyBottom = minY;
+      for (let i = 0; i < placed.length; i++) {
+        if (i === skipIdx) continue;
+        const p = placed[i];
+        if (cx + cand.w + pad <= p.x || p.x + p.spec.w + pad <= cx) continue;
+        nearby.push(p);
+        const bBot = p.y + p.spec.h + pad;
+        if (bBot > maxNearbyBottom) maxNearbyBottom = bBot;
+      }
+
+      if (nearby.length === 0) {
+        return parseFloat(minY.toFixed(2));
+      }
+
+      const hardCapY = Number.isFinite(maxAllowedY)
+        ? Math.min(maxAllowedY, maxNearbyBottom + pad)
+        : maxNearbyBottom + pad;
+      const coarseStep = 0.08;
+      const fineStep = 0.015;
+
+      if (minY > hardCapY + 1e-6) return null;
+
+      let cy = minY;
+      for (let step = 0; step <= 600 && cy <= hardCapY + 1e-6; step++) {
+        if (!collidesWithAnyPlaced(cand, cx, cy, nearby, pad)) {
+          let tightY = cy;
+          for (let r = 0; r < 10 && tightY - fineStep >= minY; r++) {
+            const testY = tightY - fineStep;
+            if (!collidesWithAnyPlaced(cand, cx, testY, nearby, pad)) {
+              tightY = testY;
             } else {
               break;
             }
           }
+          let roundedY = parseFloat(Math.max(minY, tightY).toFixed(2));
+          for (let k = 0; k < 25; k++) {
+            if (roundedY >= tightY - 1e-6 && !collidesWithAnyPlaced(cand, cx, roundedY, nearby, pad)) {
+              return roundedY <= hardCapY + 0.02 ? roundedY : null;
+            }
+            roundedY = parseFloat((roundedY + 0.01).toFixed(2));
+            if (roundedY > hardCapY + 0.02) return null;
+          }
+          return null;
         }
-
-        rows.push({
-          items: rowItems,
-          height: rowH,
-          sumW: rowItems.reduce((s, r) => s + r.w, 0),
-        });
+        cy += coarseStep;
       }
-      return rows;
+
+      // Always guarantee a legal fallback right below nearby items if unbounded
+      if (!Number.isFinite(maxAllowedY)) {
+        const fallbackY = parseFloat((maxNearbyBottom + 0.02).toFixed(2));
+        return fallbackY;
+      }
+      return null;
     };
 
-    // Helper: simulate arch-nested row Y coordinates and total height
-    const computeArchNestedRowLayout = (
-      rows: CurvedRow[],
-      leftBound: number,
-      rightBound: number,
-      startY: number
-    ) => {
-      const placedRecords: { x: number; y: number; w: number; h: number; profile: XColumnSpan[]; rowIndex: number }[] = [];
-      const rowPositions: { rowY: number; rowEndX: number; itemXs: number[] }[] = [];
-      const usableW = rightBound - leftBound;
-      let maxBottom = startY;
-      let prevRowY = startY - 0.35;
+    const clampValidX = (w: number, rawX: number): number => {
+      if (w >= rollWidth - 2 * curvedEdgeX) {
+        return parseFloat(Math.max(0, (rollWidth - w) / 2).toFixed(2));
+      }
+      return parseFloat(Math.max(curvedEdgeX, Math.min(maxAllowedX - w, rawX)).toFixed(2));
+    };
 
-      rows.forEach((row, rIdx) => {
-        const count = row.items.length;
-        const slack = Math.max(0, usableW - row.sumW);
-        let innerGap = curvedHorizGap;
-        if (count > 1) {
-          innerGap = Math.min(0.65, Math.max(curvedHorizGap, slack / (count + 1)));
-        }
-        const groupW = row.sumW + Math.max(0, count - 1) * innerGap;
-        const sideSpace = Math.max(0, (usableW - groupW) / 2);
-
-        let px = leftBound + sideSpace;
-        const itemXs: number[] = [];
-        const candSpecs = row.items.map((entry) => {
-          const x = parseFloat(px.toFixed(2));
-          itemXs.push(x);
-          px += entry.w + innerGap;
-          const obbs = getCurvedGlyphOBBs(
-            entry.block.customerName,
-            entry.block.preset,
-            entry.w,
-            entry.h,
-            entry.block.capH
-          );
-          const profile = rasterizeCurvedArchYSpanProfile(entry.w, obbs, 48);
-          return { x, w: entry.w, h: entry.h, profile };
-        });
-
-        const rowY =
-          rIdx === 0
-            ? startY
-            : computeMinNestedCurvedRowY(candSpecs, placedRecords, prevRowY, curvedVertGap, startY);
-
-        candSpecs.forEach((spec) => {
-          placedRecords.push({
-            x: spec.x,
-            y: rowY,
-            w: spec.w,
-            h: spec.h,
-            profile: spec.profile,
-            rowIndex: rIdx,
-          });
-          if (rowY + spec.h > maxBottom) {
-            maxBottom = rowY + spec.h;
-          }
-        });
-
-        prevRowY = rowY;
-        rowPositions.push({
-          rowY,
-          rowEndX: leftBound + sideSpace + groupW,
-          itemXs,
-        });
+    const evaluatePlanOrder = (placed: PlacedCurvedItem[]) => {
+      const ordered = [...placed].sort((a, b) => {
+        if (a.rowIndex !== b.rowIndex) return a.rowIndex - b.rowIndex;
+        return a.x - b.x;
       });
-
+      let sumDisp = 0;
+      let maxDisp = 0;
+      ordered.forEach((item, posIdx) => {
+        const disp = Math.abs(item.spec.origIdx - posIdx);
+        sumDisp += disp;
+        if (disp > maxDisp) maxDisp = disp;
+      });
       return {
-        rowPositions,
-        totalHeight: Math.max(0, maxBottom - startY),
-        maxBottomY: maxBottom,
+        orderDisplacement: sumDisp,
+        maxSingleDisplacement: maxDisp,
+        avgDisplacement: ordered.length > 0 ? sumDisp / ordered.length : 0,
       };
     };
 
-    const fullUsableW = rollWidth - 2 * margin;
-    const curvedSectionStartY = currentY;
-    const baseRows = packCurvedIntoRows(curvedTextBlocks, fullUsableW);
-    const baseLayout = computeArchNestedRowLayout(baseRows, margin, maxAllowedX, curvedSectionStartY);
+    // Tries placing `cand` right beside `prevItem` in the current row using real curved shapes
+    const tryPlaceNextInRow = (
+      cand: CurvedShapeSpec,
+      prevItem: PlacedCurvedItem,
+      rowLeftItem: PlacedCurvedItem,
+      rowIndex: number,
+      placed: PlacedCurvedItem[],
+      aboveItems: PlacedCurvedItem[]
+    ): { x: number; y: number } | null => {
+      if (cand.w > rollWidth - 2 * curvedEdgeX) return null;
 
-    let bestPlan: {
-      mainRows: CurvedRow[];
-      mainLayout: ReturnType<typeof computeArchNestedRowLayout>;
-      sideItems: UnpackedBlock[];
-      sideColStartX: number;
-      mainLeftBound: number;
-      mainRightBound: number;
-      totalHeight: number;
-    } | null = null;
+      // Preserve strict left-to-right reading order within the row
+      const minOrderX = Math.max(
+        curvedEdgeX,
+        prevItem.x + Math.max(1.2, prevItem.spec.w * 0.45)
+      );
+      const maxX = maxAllowedX - cand.w;
+      if (maxX < minOrderX - 0.01) return null;
 
-    if (curvedTextBlocks.length >= 4) {
-      const maxCurvedThick = Math.max(...curvedTextBlocks.map((b) => b.h));
-      const candidateColW = maxCurvedThick;
-      const sideColStartX = rollWidth - margin - candidateColW;
-      const reducedMainW = sideColStartX - curvedHorizGap - margin;
+      // Allow right-hand column to tuck independently into the arch directly above it
+      const prevRowRightFloor = aboveItems.length > 0 ? curvedSectionStartY + 0.12 : curvedSectionStartY;
+      const rowMinY = Math.max(
+        curvedSectionStartY,
+        rowIndex === 0 ? curvedSectionStartY : Math.max(prevRowRightFloor, rowLeftItem.y - 1.35)
+      );
+      const rowMaxY =
+        rowIndex === 0
+          ? curvedSectionStartY + Math.max(cand.h, rowLeftItem.spec.h) * 0.45
+          : Math.max(rowLeftItem.y, prevItem.y) + Math.max(cand.h, rowLeftItem.spec.h) * 0.58;
 
-      if (reducedMainW >= 18.0) {
-        for (let tailCount = 1; tailCount <= Math.floor(curvedTextBlocks.length / 2); tailCount++) {
-          const mainPool = curvedTextBlocks.slice(0, curvedTextBlocks.length - tailCount);
-          const sidePool = curvedTextBlocks.slice(curvedTextBlocks.length - tailCount);
+      const evaluateX = (tx: number): number | null => {
+        const archCeilingY =
+          rowIndex === 0 || aboveItems.length === 0
+            ? curvedSectionStartY
+            : (findTightestLegalYAtX(cand, tx, rowMinY, aboveItems, curvedCutGap, -1, rowMaxY) ?? rowMaxY + 1);
+        if (archCeilingY > rowMaxY + 0.001) return null;
+        const searchMinY = Math.max(rowMinY, archCeilingY);
+        return findTightestLegalYAtX(cand, tx, searchMinY, placed, curvedCutGap, -1, rowMaxY);
+      };
 
-          if (mainPool.some((b) => b.w > reducedMainW)) continue;
+      const flushRightOfPrev = prevItem.x + prevItem.spec.w + curvedCutGap;
+      const startX = clampValidX(cand.w, Math.min(maxX, flushRightOfPrev));
 
-          const trialRows = packCurvedIntoRows(mainPool, reducedMainW);
-          const trialLayout = computeArchNestedRowLayout(
-            trialRows,
-            margin,
-            sideColStartX - curvedHorizGap,
-            curvedSectionStartY
-          );
-          const trialSideH = sidePool.reduce(
-            (acc, b, idx) => acc + b.w + (idx > 0 ? curvedHorizGap : 0),
-            0
-          );
+      let anchorX = startX;
+      let startY = evaluateX(startX);
 
-          const effectiveTotalH = Math.max(trialLayout.totalHeight, trialSideH);
-          if (effectiveTotalH + 0.5 < baseLayout.totalHeight && (!bestPlan || effectiveTotalH < bestPlan.totalHeight)) {
-            bestPlan = {
-              mainRows: trialRows,
-              mainLayout: trialLayout,
-              sideItems: sidePool,
-              sideColStartX,
-              mainLeftBound: margin,
-              mainRightBound: sideColStartX - curvedHorizGap,
-              totalHeight: effectiveTotalH,
+      if (startY === null && startX < maxX) {
+        let tx = startX + 0.08;
+        for (let step = 0; step < 120 && tx <= maxX + 0.005; step++, tx += 0.08) {
+          const clamped = clampValidX(cand.w, tx);
+          const y = evaluateX(clamped);
+          if (y !== null) {
+            anchorX = clamped;
+            startY = y;
+            break;
+          }
+        }
+      }
+
+      if (startY === null) return null;
+
+      // Slide LEFT toward prevItem using true curved glyph clearance to close horizontal gaps
+      let bestX = anchorX;
+      let bestY = startY;
+      const maxAcceptableDrop = Math.max(0.35, cand.h * 0.14);
+
+      let tx = anchorX - 0.06;
+      for (let step = 0; step < 200 && tx >= minOrderX - 0.001; step++, tx -= 0.06) {
+        const clamped = parseFloat(Math.max(minOrderX, tx).toFixed(2));
+        const y = evaluateX(clamped);
+        if (y !== null && y <= startY + maxAcceptableDrop) {
+          bestX = clamped;
+          bestY = y;
+        } else {
+          const mid = parseFloat(((bestX + clamped) / 2).toFixed(2));
+          if (mid < bestX - 0.015) {
+            const midY = evaluateX(mid);
+            if (midY !== null && midY <= startY + maxAcceptableDrop) {
+              bestX = mid;
+              bestY = midY;
+            }
+          }
+          break;
+        }
+        if (clamped <= minOrderX + 0.001) break;
+      }
+
+      if (collidesWithAnyPlaced(cand, bestX, bestY, placed, curvedCutGap)) {
+        return null;
+      }
+      if (bestX < curvedEdgeX - 0.001 || bestX + cand.w > maxAllowedX + 0.001) {
+        return null;
+      }
+      return { x: parseFloat(bestX.toFixed(2)), y: parseFloat(bestY.toFixed(2)) };
+    };
+
+    const buildCurvedRowArchPlan = (lookaheadWindow: number, label: string): CurvedLayoutPlan => {
+      const remaining = [...curvedSpecs];
+      const placed: PlacedCurvedItem[] = [];
+      let rowIndex = 0;
+
+      while (remaining.length > 0) {
+        const prevRowItems = placed.filter((p) => p.rowIndex < rowIndex);
+        const lastRowLeft =
+          rowIndex > 0 ? placed.find((p) => p.rowIndex === rowIndex - 1 && p.colIndex === 0) : undefined;
+        const firstMinY = lastRowLeft ? lastRowLeft.y + 0.15 : curvedSectionStartY;
+
+        const firstSpec = remaining.shift()!;
+        const firstX = clampValidX(firstSpec.w, curvedEdgeX);
+        const firstY =
+          findTightestLegalYAtX(firstSpec, firstX, firstMinY, placed, curvedCutGap) ?? firstMinY;
+
+        const firstPlaced: PlacedCurvedItem = {
+          spec: firstSpec,
+          x: firstX,
+          y: firstY,
+          rowIndex,
+          colIndex: 0,
+        };
+        placed.push(firstPlaced);
+
+        let prevInRow = firstPlaced;
+        let colIndex = 1;
+
+        while (remaining.length > 0) {
+          const maxLook = Math.min(remaining.length, 1 + Math.max(0, lookaheadWindow));
+          let chosenIdx = -1;
+          let chosenPos: { x: number; y: number } | null = null;
+
+          for (let k = 0; k < maxLook; k++) {
+            const candidate = remaining[k];
+            const pos = tryPlaceNextInRow(
+              candidate,
+              prevInRow,
+              firstPlaced,
+              rowIndex,
+              placed,
+              prevRowItems
+            );
+            if (pos) {
+              chosenIdx = k;
+              chosenPos = pos;
+              break;
+            }
+          }
+
+          if (chosenIdx !== -1 && chosenPos) {
+            const chosenSpec = remaining.splice(chosenIdx, 1)[0];
+            const entry: PlacedCurvedItem = {
+              spec: chosenSpec,
+              x: chosenPos.x,
+              y: chosenPos.y,
+              rowIndex,
+              colIndex,
             };
+            placed.push(entry);
+            prevInRow = entry;
+            colIndex++;
+          } else {
+            break;
+          }
+        }
+
+        rowIndex++;
+      }
+
+      // Gentle vertical & horizontal settle pass (only moves tighter, never overlaps or breaks row order)
+      const sortedIndices = placed
+        .map((_, idx) => idx)
+        .sort((ia, ib) => {
+          const a = placed[ia];
+          const b = placed[ib];
+          if (a.rowIndex !== b.rowIndex) return a.rowIndex - b.rowIndex;
+          return a.colIndex - b.colIndex;
+        });
+
+      for (const idx of sortedIndices) {
+        const it = placed[idx];
+        const minY = it.rowIndex === 0 ? curvedSectionStartY : curvedSectionStartY + 0.1;
+        const tighterY = findTightestLegalYAtX(it.spec, it.x, minY, placed, curvedCutGap, idx, it.y);
+        if (tighterY !== null && tighterY < it.y - 0.01) {
+          const sameColAbove = placed.filter(
+            (p, pIdx) =>
+              pIdx !== idx &&
+              p.rowIndex < it.rowIndex &&
+              it.x < p.x + p.spec.w &&
+              it.x + it.spec.w > p.x
+          );
+          const colFloor =
+            sameColAbove.length > 0
+              ? Math.max(...sameColAbove.map((p) => p.y + 0.12))
+              : curvedSectionStartY;
+          const safeY = parseFloat(Math.max(colFloor, tighterY).toFixed(2));
+          if (safeY < it.y - 0.01 && !collidesWithAnyPlaced(it.spec, it.x, safeY, placed, curvedCutGap, idx)) {
+            it.y = safeY;
+          }
+        }
+
+        if (it.colIndex > 0) {
+          const leftPeer = placed.find((p) => p.rowIndex === it.rowIndex && p.colIndex === it.colIndex - 1);
+          if (leftPeer) {
+            const minX = Math.max(curvedEdgeX, leftPeer.x + Math.max(1.2, leftPeer.spec.w * 0.45));
+            let testX = it.x - 0.04;
+            for (let step = 0; step < 250 && testX >= minX - 0.001; step++, testX -= 0.04) {
+              const clamped = parseFloat(Math.max(minX, testX).toFixed(2));
+              if (!collidesWithAnyPlaced(it.spec, clamped, it.y, placed, curvedCutGap, idx)) {
+                it.x = clamped;
+              } else {
+                break;
+              }
+              if (clamped <= minX + 0.001) break;
+            }
+          }
+        }
+      }
+
+      let maxBottom = curvedSectionStartY;
+      for (const p of placed) {
+        if (p.y + p.spec.h > maxBottom) {
+          maxBottom = p.y + p.spec.h;
+        }
+      }
+
+      const orderStats = evaluatePlanOrder(placed);
+      return {
+        placed,
+        totalHeight: Math.max(0, maxBottom - curvedSectionStartY),
+        maxBottomY: maxBottom,
+        ...orderStats,
+        label,
+      };
+    };
+
+    const strictPlan = buildCurvedRowArchPlan(0, 'strict_order');
+    let bestPlan: CurvedLayoutPlan = strictPlan;
+
+    if (curvedSpecs.length >= 3) {
+      const candidates: CurvedLayoutPlan[] = [
+        buildCurvedRowArchPlan(2, 'lookahead_2'),
+        buildCurvedRowArchPlan(4, 'lookahead_4'),
+      ];
+      if (curvedSpecs.length > 5) {
+        candidates.push(buildCurvedRowArchPlan(curvedSpecs.length, 'lookahead_full'));
+      }
+
+      for (const cand of candidates) {
+        const savedVsStrict = strictPlan.totalHeight - cand.totalHeight;
+        const savedVsBest = bestPlan.totalHeight - cand.totalHeight;
+
+        if (cand.label === 'lookahead_2') {
+          if (savedVsStrict >= 0.25 && cand.maxSingleDisplacement <= 3) {
+            bestPlan = cand;
+          }
+        } else if (cand.label === 'lookahead_4') {
+          if (savedVsBest >= 0.35 && savedVsStrict >= 0.45 && cand.avgDisplacement <= 1.15) {
+            bestPlan = cand;
+          }
+        } else {
+          if (savedVsBest >= 0.75 && savedVsStrict >= 0.90 && cand.avgDisplacement <= 1.5) {
+            bestPlan = cand;
           }
         }
       }
     }
 
-    const activeRows = bestPlan ? bestPlan.mainRows : baseRows;
-    const activeLayout = bestPlan ? bestPlan.mainLayout : baseLayout;
+    const orderedPlaced = [...bestPlan.placed].sort((a, b) => {
+      if (a.rowIndex !== b.rowIndex) return a.rowIndex - b.rowIndex;
+      return a.x - b.x;
+    });
 
     let lastCurvedRowY = curvedSectionStartY;
     let lastCurvedRowH = 0;
-    let lastCurvedRowEndX = bestPlan ? bestPlan.mainLeftBound : margin;
+    let lastCurvedRowEndX = curvedEdgeX;
+    const maxRowIndex = orderedPlaced.reduce((m, p) => Math.max(m, p.rowIndex), 0);
 
-    activeRows.forEach((row, rIdx) => {
-      const isLastRow = rIdx === activeRows.length - 1;
-      const pos = activeLayout.rowPositions[rIdx];
-
-      row.items.forEach((entry, iIdx) => {
-        const px = pos.itemXs[iIdx];
-        const itemY = pos.rowY;
-        canvasItems.push({
-          id: entry.block.id,
-          orderId: entry.block.orderId,
-          itemType: 'name',
-          customerName: entry.block.customerName,
-          number: entry.block.number,
-          designCode: entry.block.designCode,
-          preset: entry.block.preset,
-          x: parseFloat(px.toFixed(2)),
-          y: parseFloat(itemY.toFixed(2)),
-          width: parseFloat(entry.w.toFixed(2)),
-          height: parseFloat(entry.h.toFixed(2)),
-          letterCapHeightInches: entry.block.capH,
-          rotation: 0,
-          zIndex: zCounter++,
-          garmentSize: entry.block.garmentSize,
-        });
+    orderedPlaced.forEach((entry) => {
+      const b = entry.spec.block;
+      canvasItems.push({
+        id: b.id,
+        orderId: b.orderId,
+        itemType: 'name',
+        customerName: b.customerName,
+        number: b.number,
+        designCode: b.designCode,
+        preset: b.preset,
+        x: parseFloat(entry.x.toFixed(2)),
+        y: parseFloat(entry.y.toFixed(2)),
+        width: parseFloat(entry.spec.w.toFixed(2)),
+        height: parseFloat(entry.spec.h.toFixed(2)),
+        letterCapHeightInches: b.capH,
+        rotation: 0,
+        zIndex: zCounter++,
+        garmentSize: b.garmentSize,
       });
 
-      if (isLastRow) {
-        lastCurvedRowY = pos.rowY;
-        lastCurvedRowH = row.height;
-        lastCurvedRowEndX = pos.rowEndX;
+      if (entry.rowIndex === maxRowIndex) {
+        if (entry.x + entry.spec.w > lastCurvedRowEndX) {
+          lastCurvedRowEndX = entry.x + entry.spec.w;
+          lastCurvedRowY = entry.y;
+          lastCurvedRowH = entry.spec.h;
+        }
       }
     });
 
-    currentY = activeLayout.maxBottomY + curvedVertGap;
+    currentY = bestPlan.maxBottomY + curvedCutGap;
 
-    // Place vertical 90°-rotated curved names in right column starting cleanly from curvedSectionStartY
-    if (bestPlan && bestPlan.sideItems.length > 0) {
-      let sideY = curvedSectionStartY;
-      const sideColW = maxAllowedX - bestPlan.sideColStartX;
-
-      bestPlan.sideItems.forEach((sb) => {
-        const targetX = bestPlan!.sideColStartX + (sideColW - sb.h) / 2;
-        const coords = itemCoordsForAABBTopLeft(targetX, sideY, sb.w, sb.h, 90);
-        canvasItems.push({
-          id: sb.id,
-          orderId: sb.orderId,
-          itemType: 'name',
-          customerName: sb.customerName,
-          number: sb.number,
-          designCode: sb.designCode,
-          preset: sb.preset,
-          x: coords.x,
-          y: coords.y,
-          width: parseFloat(sb.w.toFixed(2)),
-          height: parseFloat(sb.h.toFixed(2)),
-          letterCapHeightInches: sb.capH,
-          rotation: 90,
-          zIndex: zCounter++,
-          garmentSize: sb.garmentSize,
-        });
-        sideY += sb.w + curvedHorizGap;
-      });
-
-      if (sideY > currentY) {
-        currentY = sideY;
-      }
-    }
-
-    // If extra space remains on the right of the last curved row (and there are small chest numbers waiting),
-    // tuck fitting chest numbers neatly into that open space if safe
-    if (smallChestNumberBlocks.length > 0 && !bestPlan) {
-      const availX = lastCurvedRowEndX + curvedHorizGap;
-      const availW = maxAllowedX - availX;
+    if (smallChestNumberBlocks.length > 0) {
+      const availX = lastCurvedRowEndX + Math.max(margin, curvedCutGap);
+      const availW = rollWidth - margin - availX;
       if (availW >= 2.0) {
         let tx = availX;
         for (let i = 0; i < smallChestNumberBlocks.length; ) {
           const cb = smallChestNumberBlocks[i];
-          if (cb.w <= maxAllowedX - tx && cb.h <= lastCurvedRowH + 0.5 && !hasBoxOverlap(canvasItems, tx, lastCurvedRowY, cb.w, cb.h, margin * 0.85)) {
+          if (
+            cb.w <= rollWidth - margin - tx &&
+            cb.h <= lastCurvedRowH + 0.5 &&
+            !hasBoxOverlap(canvasItems, tx, lastCurvedRowY, cb.w, cb.h, margin * 0.85)
+          ) {
             smallChestNumberBlocks.splice(i, 1);
             canvasItems.push({
               id: cb.id,
